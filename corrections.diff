@@ -1,0 +1,145 @@
+diff -ru -x '*.sqlite3' -x __pycache__ -x .pytest_cache zip/corsica-app/README.md fix/README.md
+--- zip/corsica-app/README.md	2026-12-01 23:19:22.000000000 +0100
++++ fix/README.md	2026-12-02 07:57:46.671883489 +0100
+@@ -78,7 +78,7 @@
+ 
+ Le projet de démonstration https://github.com/pierrebrunelle/pixeltable-ferry-bookings montre comment construire des tables et une API de devis, mais utilise ses propres règles et données de démonstration ; il ne fournit pas de prix de compagnies. Ici les tables SQLite, API locales et historique remplissent ce rôle sans importer de tarifs fictifs. Aucun code de ces projets n'a été copié. Les conditions et limites d'utilisation des sources interrogées restent à vérifier.
+ 
+-**Limite importante :** les prix partiels Corsica Linea restent exclus du classement ; seuls les devis complets du suivi automatique y sont inclus. Les sources non officielles peuvent changer et leurs conditions doivent être vérifiées. Le collecteur de devis Ferryhopper peut échouer si un seul tarif est refusé ; il conserve alors le dernier relevé réussi. Les données affichées ne sont pas nécessairement actuelles. Le serveur doit tourner pour collecter automatiquement ; si l'ordinateur est éteint, la tentative manquée a lieu au prochain démarrage. Le serveur écoute sur toutes les interfaces : ne pas l'exposer à Internet ou à un réseau non fiable ; aucune authentification n'est prévue.
++**Limite importante :** les prix partiels Corsica Linea restent exclus du classement ; seuls les devis complets du suivi automatique y sont inclus. Les sources non officielles peuvent changer et leurs conditions doivent être vérifiées. Le collecteur de devis Ferryhopper peut échouer si un seul tarif est refusé ; il conserve alors le dernier relevé réussi. Les données affichées ne sont pas nécessairement actuelles. Le serveur doit tourner pour collecter automatiquement ; si l'ordinateur est éteint, la tentative manquée a lieu au prochain démarrage. Le serveur écoute uniquement sur cet ordinateur (127.0.0.1). Pour l'ouvrir au réseau local, définir `CORSICA_HOST=0.0.0.0` en connaissance de cause : aucune authentification n'est prévue, toute personne du réseau pourrait ajouter ou supprimer des devis. Ne jamais l'exposer à Internet.
+ 
+ ## Historique de prix façon suivi de cours
+ 
+@@ -120,6 +120,8 @@
+ python3 linea_auto.py --reinitialiser-apres-verification
+ ```
+ 
++Si la commande répond que la collecte est encore marquée active (serveur arrêté brutalement pendant un relevé), vérifier les dossiers provisoires, s'assurer que le serveur est bien arrêté, puis relancer avec `--reinitialiser-apres-verification --forcer`.
++
+ Relancer ensuite le serveur. Ne pas supprimer la base pour effacer le blocage : cela effacerait l'historique et ne réglerait pas un dossier éventuel. Ne pas lancer plusieurs serveurs ou collecteurs simultanément. L'import est atomique : si un départ échoue ou si le résultat est incomplet, aucun prix de ce cycle n'est ajouté, et le dernier relevé réussi est conservé mais peut être périmé. Une absence dans les résultats ne prouve pas l'absence de traversée. Si Playwright/Chromium manque, le suivi échoue ; installer les dépendances, arrêter le serveur puis exécuter `python3 linea_auto.py` une seule fois pour un relevé immédiat, avant de redémarrer le serveur.
+ 
+ Pour désactiver uniquement ce suivi Linea : définir `CORSICA_LINEA_AUTO=0` avant le démarrage (sur Windows PowerShell : `$env:CORSICA_LINEA_AUTO = '0'`). Le suivi Ferryhopper fonctionne séparément. `GET /api/linea-auto` expose son état, la dernière tentative et le dernier succès ; `GET /api/quotes` les dernières observations, et le graphique d'historique peut sélectionner une offre Linea ou Corsica Ferries. Le graphique et les moyennes ne contiennent que des données réellement collectées, pas des années précédentes. Les anciennes simulations ponctuelles restent dans la base mais sont masquées du classement dès qu'un relevé automatique Linea a réussi.
+diff -ru -x '*.sqlite3' -x __pycache__ -x .pytest_cache zip/corsica-app/corsica_linea.py fix/corsica_linea.py
+--- zip/corsica-app/corsica_linea.py	2026-12-01 20:36:10.000000000 +0100
++++ fix/corsica_linea.py	2026-12-02 07:57:30.224945084 +0100
+@@ -2,7 +2,7 @@
+ Base prices are preliminary; NEVER import them as complete cabin quotes.
+ """
+ import json, urllib.request, sqlite3
+-from datetime import datetime, date, timedelta
++from datetime import datetime, date
+ from pathlib import Path
+ DB=Path(__file__).resolve().parent/'tarifs.sqlite3'
+ ENDPOINT='https://www.corsicalinea.com/tsw/api/departures/search'
+diff -ru -x '*.sqlite3' -x __pycache__ -x .pytest_cache zip/corsica-app/linea_auto.py fix/linea_auto.py
+--- zip/corsica-app/linea_auto.py	2026-12-01 23:19:22.000000000 +0100
++++ fix/linea_auto.py	2026-12-02 07:57:30.225157196 +0100
+@@ -3,7 +3,7 @@
+ """
+ import sqlite3, time, re
+ from contextlib import closing
+-from datetime import date, datetime, timedelta
++from datetime import date, datetime
+ from pathlib import Path
+ from urllib.parse import urlencode
+ import corsica_linea
+@@ -165,16 +165,20 @@
+    c.execute('UPDATE linea_auto_state SET active=0,paused=?,updated_at=?,message=? WHERE id=1',(int(pause),now(),message))
+   print('Corsica Linea : échec',type(e).__name__,message,flush=True);return False
+ 
+-def reset():
++def reset(force=False):
++ # active=1 signifie collecte en cours, ou interrompue brutalement (serveur tué).
++ # Sans --forcer, on refuse : l'utilisateur doit d'abord arrêter le serveur et vérifier les dossiers.
+  with closing(connection()) as c, c:
+   init(c);s=c.execute('SELECT active,unsafe FROM linea_auto_state WHERE id=1').fetchone()
+-  if s['active']:raise RuntimeError('Collecte encore active ou interrompue ; arrêter le serveur et vérifier les dossiers avant réinitialisation.')
+-  c.execute("UPDATE linea_auto_state SET paused=0,unsafe=0,updated_at=?,message='Pause levée manuellement après vérification.' WHERE id=1",(now(),))
++  if s['active'] and not force:raise RuntimeError('Collecte marquée active : si le serveur tourne, arrêtez-le. Si elle a été interrompue, vérifiez les dossiers provisoires puis relancez avec --forcer.')
++  c.execute("UPDATE linea_auto_state SET active=0,paused=0,unsafe=0,updated_at=?,message='Pause levée manuellement après vérification.' WHERE id=1",(now(),))
+ if __name__=='__main__':
+  import sys
+- if sys.argv[1:]==['--reinitialiser-apres-verification']:
++ if sys.argv[1:2]==['--reinitialiser-apres-verification'] and set(sys.argv[2:])<={'--forcer'}:
+   # Only with server stopped; explicitly acknowledges potential unfinished holds.
+-  with closing(connection()) as c, c:
+-   init(c);c.execute("UPDATE linea_auto_state SET active=0,paused=0,unsafe=0,updated_at=?,message='Pause levée manuellement après vérification.' WHERE id=1",(now(),))
++  force='--forcer' in sys.argv[2:]
++  try:reset(force=force)
++  except RuntimeError as e:
++   print(e);raise SystemExit(2)
+   print('Pause levée après vérification.');raise SystemExit(0)
+  raise SystemExit(0 if sync() else 1)
+diff -ru -x '*.sqlite3' -x __pycache__ -x .pytest_cache zip/corsica-app/linea_devis.py fix/linea_devis.py
+--- zip/corsica-app/linea_devis.py	2026-12-01 23:00:09.000000000 +0100
++++ fix/linea_devis.py	2026-12-02 07:57:32.617586679 +0100
+@@ -2,7 +2,7 @@
+ Usage : python3 linea_devis.py --sens aller|retour --confirmer-simulation
+ Dépend de Playwright et Chromium. Non planifié automatiquement.
+ """
+-import json, sqlite3, sys, argparse
++import sqlite3, argparse
+ from datetime import datetime
+ from pathlib import Path
+ from contextlib import closing
+diff -ru -x '*.sqlite3' -x __pycache__ -x .pytest_cache zip/corsica-app/server.py fix/server.py
+--- zip/corsica-app/server.py	2026-12-01 23:18:21.000000000 +0100
++++ fix/server.py	2026-12-02 07:57:30.224417800 +0100
+@@ -6,6 +6,10 @@
+ import daily_update, schedules, corsica_linea, ferryhopper, ferryhopper_quotes, ferryhopper_mcp, linea_auto
+ ROOT=os.path.dirname(os.path.abspath(__file__))
+ DB=os.path.join(ROOT,'tarifs.sqlite3')
++# Les collecteurs internes partagent refresh_runs avec l'adaptateur externe : on les exclut
++# pour que le planificateur et /api/status ne suivent que l'adaptateur.
++ADAPTER_WHERE="provider NOT IN (?,?) AND provider NOT LIKE 'Corsica Linea / simulation ponctuelle%'"
++def adapter_args(): return (ferryhopper_quotes.PROVIDER,linea_auto.PROVIDER)
+ def db():
+     con=sqlite3.connect(DB); con.row_factory=sqlite3.Row; return con
+ with db() as c:
+@@ -22,7 +26,7 @@
+         try:
+             if bool(os.getenv('CORSICA_ADAPTER','').strip()):
+                 today=datetime.now().astimezone().date().isoformat()
+-                with db() as c: last=c.execute("SELECT started_at FROM refresh_runs ORDER BY id DESC LIMIT 1").fetchone()
++                with db() as c: last=c.execute("SELECT started_at FROM refresh_runs WHERE "+ADAPTER_WHERE+" ORDER BY id DESC LIMIT 1",adapter_args()).fetchone()
+                 if not last or last['started_at'][:10] != today:
+                     subprocess.run([sys.executable, os.path.join(ROOT,'daily_update.py')], timeout=650)
+         except Exception as e: print('Planification :',str(e),flush=True)
+@@ -192,9 +196,9 @@
+             return self.json({'sailings':items,'sources':status})
+         if urlparse(self.path).path=='/api/status':
+             with db() as c:
+-                row=c.execute('SELECT * FROM refresh_runs ORDER BY id DESC LIMIT 1').fetchone()
+-                last=c.execute("SELECT * FROM refresh_runs WHERE status='succès' ORDER BY id DESC LIMIT 1").fetchone()
+-                snapshots=c.execute('SELECT count(*) AS n FROM quotes WHERE refresh_id IS NOT NULL').fetchone()['n']
++                row=c.execute('SELECT * FROM refresh_runs WHERE '+ADAPTER_WHERE+' ORDER BY id DESC LIMIT 1',adapter_args()).fetchone()
++                last=c.execute("SELECT * FROM refresh_runs WHERE status='succès' AND "+ADAPTER_WHERE+" ORDER BY id DESC LIMIT 1",adapter_args()).fetchone()
++                snapshots=c.execute('SELECT count(*) AS n FROM quotes q JOIN refresh_runs r ON r.id=q.refresh_id WHERE '+ADAPTER_WHERE.replace('provider','r.provider'),adapter_args()).fetchone()['n']
+             configured=bool(os.getenv('CORSICA_ADAPTER','').strip())
+             return self.json({'configured':configured,'last_run':dict(row) if row else None,'last_success':dict(last) if last else None,'stored_snapshots':snapshots})
+         return super().do_GET()
+@@ -232,4 +236,4 @@
+             c.execute('DELETE FROM quotes WHERE id=?',(int(m.group(1)),))
+         return self.json({'ok':True})
+ if __name__=='__main__':
+-    threading.Thread(target=scheduler,daemon=True).start(); threading.Thread(target=schedule_scheduler,daemon=True).start(); threading.Thread(target=linea_scheduler,daemon=True).start(); threading.Thread(target=fh_scheduler,daemon=True).start(); threading.Thread(target=fh_quote_scheduler,daemon=True).start(); threading.Thread(target=linea_auto_scheduler,daemon=True).start(); threading.Thread(target=mcp_scheduler,daemon=True).start(); print('Corsica Market sur le port 8000',flush=True); ThreadingHTTPServer(('0.0.0.0',8000),Handler).serve_forever()
++    threading.Thread(target=scheduler,daemon=True).start(); threading.Thread(target=schedule_scheduler,daemon=True).start(); threading.Thread(target=linea_scheduler,daemon=True).start(); threading.Thread(target=fh_scheduler,daemon=True).start(); threading.Thread(target=fh_quote_scheduler,daemon=True).start(); threading.Thread(target=linea_auto_scheduler,daemon=True).start(); threading.Thread(target=mcp_scheduler,daemon=True).start(); host=os.getenv('CORSICA_HOST','127.0.0.1'); print(f'Corsica Market sur http://{host}:8000',flush=True); ThreadingHTTPServer((host,8000),Handler).serve_forever()
+Only in fix/tests: test_corrections.py
+diff -ru -x '*.sqlite3' -x __pycache__ -x .pytest_cache zip/corsica-app/tests/test_linea_auto.py fix/tests/test_linea_auto.py
+--- zip/corsica-app/tests/test_linea_auto.py	2026-12-01 23:19:54.000000000 +0100
++++ fix/tests/test_linea_auto.py	2026-12-02 07:57:32.619042818 +0100
+@@ -1,4 +1,4 @@
+-import copy, sqlite3, tempfile, unittest
++import sqlite3, tempfile, unittest
+ from contextlib import closing
+ from pathlib import Path
+ from unittest.mock import MagicMock, patch
+diff -ru -x '*.sqlite3' -x __pycache__ -x .pytest_cache zip/corsica-app/tests/test_linea_devis.py fix/tests/test_linea_devis.py
+--- zip/corsica-app/tests/test_linea_devis.py	2026-12-01 23:02:35.000000000 +0100
++++ fix/tests/test_linea_devis.py	2026-12-02 07:57:32.619135108 +0100
+@@ -1,4 +1,4 @@
+-import copy, sqlite3, tempfile, unittest
++import sqlite3, tempfile, unittest
+ from contextlib import closing
+ from pathlib import Path
+ from unittest.mock import patch

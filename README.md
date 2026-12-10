@@ -2,7 +2,9 @@
 
 Comparateur personnel de devis ferry Continent ↔ Bastia (été 2027) : Corsica Ferries (Savone, via Ferryhopper) et Corsica Linea (Marseille).
 
-**👉 Tableau de bord (tendance, graphiques, analyse) : https://hugostrazzeri-ops.github.io/Corsica-Ferry-best-price/**
+**👉 Tableau de bord (tendance, graphiques, analyse) : https://raw.githack.com/hugostrazzeri-ops/Corsica-Ferry-best-price/main/docs/index.html**
+
+(Adresse GitHub Pages, une fois Pages activé sur `main` / `docs` : https://hugostrazzeri-ops.github.io/Corsica-Ferry-best-price/)
 
 Résumé texte : [historique/README.md](historique/README.md). Une issue « alerte-prix » est ouverte automatiquement (et notifiée par e-mail) quand le meilleur aller + retour atteint un nouveau plus bas ou baisse d'au moins 3 %.
 

@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: releve-prix
@@ -47,8 +48,18 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
-          git add corsica-app/tarifs.sqlite3 historique
+          git add corsica-app/tarifs.sqlite3 historique docs
           if git diff --cached --quiet; then echo 'Aucun changement'; exit 0; fi
           git commit -m "Relevé du $(date +%d.%m.%Y)"
           git pull --rebase --quiet origin main || true
           git push
+
+      - name: Alerte de baisse de prix
+        if: success() && hashFiles('alerte.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create alerte-prix --color 1b8a5a --description "Baisse de prix détectée" 2>/dev/null || true
+          gh issue create --title "$(head -n1 alerte.md)" --body "$(tail -n +2 alerte.md)
+
+          Tableau de bord : https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" --label alerte-prix

@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-import daily_update, ferryhopper_quotes, linea_auto, export_historique
+import daily_update, ferryhopper_quotes, linea_auto, export_historique, export_dashboard
 
 DB = ROOT / 'tarifs.sqlite3'
 MIN_HOURS = 20
@@ -58,6 +58,7 @@ def main():
         print('Corsica Linea : relevé déjà effectué il y a moins de', MIN_HOURS, 'h', flush=True)
 
     export_historique.main()
+    export_dashboard.main()
 
 
 if __name__ == '__main__':

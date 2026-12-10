@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+"""Construit docs/data.json (tableau de bord GitHub Pages) et détecte les alertes de baisse.
+
+Base analytique : un point par jour de relevé (dernier cycle réussi du jour) et par offre
+(sens + date + heure + navire + cabine). Rien n'est extrapolé : les indicateurs ne portent
+que sur les prix réellement observés.
+"""
+import json, sqlite3, statistics
+from collections import defaultdict
+from datetime import date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import ferryhopper_quotes, linea_auto
+
+ROOT = Path(__file__).resolve().parent
+DB = ROOT / 'tarifs.sqlite3'
+DOCS = ROOT.parent / 'docs'
+TZ = ZoneInfo('Europe/Zurich')
+PROVIDERS = {ferryhopper_quotes.PROVIDER: 'Corsica Ferries', linea_auto.PROVIDER: 'Corsica Linea'}
+DEPARTS = {'aller': date(2027, 7, 19), 'retour': date(2027, 8, 7)}
+ALERT_DROP_PCT = 3.0  # alerte si le meilleur A+R baisse d'au moins 3 % ou atteint un plus bas
+
+
+def local_day(ts):
+    d = datetime.fromisoformat(ts)
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=ZoneInfo('UTC'))
+    return d.astimezone(TZ).date().isoformat()
+
+
+def slope_per_day(points):
+    """Pente (€/jour) par moindres carrés sur [(jour_iso, prix)]."""
+    if len(points) < 3:
+        return None
+    xs = [date.fromisoformat(d).toordinal() for d, _ in points]
+    ys = [p for _, p in points]
+    mx, my = statistics.fmean(xs), statistics.fmean(ys)
+    den = sum((x - mx) ** 2 for x in xs)
+    return None if den == 0 else round(sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den, 2)
+
+
+def build():
+    with sqlite3.connect(DB) as c:
+        c.row_factory = sqlite3.Row
+        ph = ','.join('?' * len(PROVIDERS))
+        rows = [dict(r) for r in c.execute(
+            "SELECT q.direction, q.port, q.departure_date, q.departure_time, q.price, q.offer_key, q.refresh_id, "
+            "r.started_at, r.provider FROM quotes q JOIN refresh_runs r ON r.id=q.refresh_id "
+            f"WHERE r.status='succès' AND r.provider IN ({ph}) AND q.offer_key!='' ORDER BY q.id", tuple(PROVIDERS))]
+        runs = [dict(r) for r in c.execute(
+            f"SELECT provider, started_at, status, count FROM refresh_runs WHERE provider IN ({ph}) ORDER BY id", tuple(PROVIDERS))]
+
+    last_run = {}
+    for r in rows:
+        k = (local_day(r['started_at']), r['provider'])
+        last_run[k] = max(last_run.get(k, 0), r['refresh_id'])
+
+    offers = {}
+    for r in rows:
+        day = local_day(r['started_at'])
+        if last_run[(day, r['provider'])] != r['refresh_id']:
+            continue
+        key = r['offer_key']
+        o = offers.setdefault(key, {
+            'key': key, 'company': PROVIDERS[r['provider']], 'sens': r['direction'], 'port': r['port'],
+            'depart': r['departure_date'], 'heure': r['departure_time'], 'cabine': key.rsplit(':', 1)[-1],
+            'points': {}})
+        o['points'][day] = round(r['price'], 2)
+
+    days = sorted({d for o in offers.values() for d in o['points']})
+    last_day = days[-1] if days else None
+    for o in offers.values():
+        pts = sorted(o['points'].items())
+        prices = [p for _, p in pts]
+        o['points'] = [[d, p] for d, p in pts]
+        o['actif'] = bool(pts) and pts[-1][0] == last_day
+        o['dernier'] = prices[-1]
+        o['min'], o['max'] = min(prices), max(prices)
+        o['moyenne'] = round(statistics.fmean(prices), 2)
+        o['variation_veille'] = round(prices[-1] - prices[-2], 2) if len(prices) > 1 else None
+        o['pente_jour'] = slope_per_day(pts)
+        o['nb_hausses'] = sum(1 for a, b in zip(prices, prices[1:]) if b > a + 0.005)
+        o['nb_baisses'] = sum(1 for a, b in zip(prices, prices[1:]) if b < a - 0.005)
+
+    # Meilleur prix par jour, sens et compagnie (offres présentes ce jour-là)
+    pmap = {k: dict(o['points']) for k, o in offers.items()}
+    daily = []
+    for d in days:
+        row = {'jour': d}
+        for sens in ('aller', 'retour'):
+            for comp in (None, *PROVIDERS.values()):
+                cands = [(pmap[k][d], o) for k, o in offers.items()
+                         if o['sens'] == sens and d in pmap[k] and (comp is None or o['company'] == comp)]
+                label = sens if comp is None else f"{sens}|{comp}"
+                if cands:
+                    p, o = min(cands, key=lambda t: t[0])
+                    row[label] = p
+                    if comp is None:
+                        row[f'{sens}_offre'] = o['key']
+                row[f'{label}_nb'] = len(cands)
+        if 'aller' in row and 'retour' in row:
+            row['ar'] = round(row['aller'] + row['retour'], 2)
+        daily.append(row)
+
+    ar = [(r['jour'], r['ar']) for r in daily if 'ar' in r]
+    analyse = {'nb_releves': len(days), 'premier': days[0] if days else None, 'dernier': last_day}
+    if ar:
+        vals = [v for _, v in ar]
+        cur = vals[-1]
+        analyse.update({
+            'ar_actuel': cur, 'ar_min': min(vals), 'ar_max': max(vals),
+            'ar_min_jour': ar[vals.index(min(vals))][0],
+            'ar_moyenne': round(statistics.fmean(vals), 2),
+            'ar_veille': round(cur - vals[-2], 2) if len(vals) > 1 else None,
+            'ar_7j': round(cur - vals[-8], 2) if len(vals) > 7 else None,
+            'ar_pente_7j': slope_per_day(ar[-7:]),
+            'ar_pente_tout': slope_per_day(ar),
+            'position': round((cur - min(vals)) / (max(vals) - min(vals)) * 100) if max(vals) > min(vals) else None,
+        })
+        analyse['jours_avant_depart'] = (DEPARTS['aller'] - date.fromisoformat(last_day)).days
+        analyse['signal'] = signal(analyse)
+
+    # Jour de la semaine des variations (sur toutes les offres)
+    dow = {i: {'hausses': 0, 'baisses': 0} for i in range(7)}
+    for o in offers.values():
+        for (d0, p0), (d1, p1) in zip(o['points'], o['points'][1:]):
+            wd = date.fromisoformat(d1).weekday()
+            if p1 > p0 + 0.005: dow[wd]['hausses'] += 1
+            elif p1 < p0 - 0.005: dow[wd]['baisses'] += 1
+    analyse['jours_semaine'] = [dow[i] for i in range(7)]
+
+    last_runs = {}
+    for r in runs:
+        last_runs[PROVIDERS[r['provider']]] = {'debut': r['started_at'], 'statut': r['status'], 'offres': r['count']}
+
+    return {'genere': datetime.now(TZ).isoformat(timespec='minutes'), 'departs': {k: v.isoformat() for k, v in DEPARTS.items()},
+            'sources': last_runs, 'jours': days, 'quotidien': daily, 'analyse': analyse,
+            'offres': sorted(offers.values(), key=lambda o: (o['sens'], o['depart'], o['heure'], o['company'], o['cabine']))}
+
+
+def signal(a):
+    n = a['nb_releves']
+    if n < 7:
+        return {'niveau': 'attente', 'titre': 'Collecte en cours',
+                'texte': f"{n} relevé(s) seulement. Il faut au moins 7 jours pour dégager une tendance, idéalement 3–4 semaines."}
+    cur, mn = a['ar_actuel'], a['ar_min']
+    pente = a.get('ar_pente_7j') or 0
+    if cur <= mn * 1.01:
+        return {'niveau': 'bon', 'titre': 'Au plus bas observé',
+                'texte': 'Le meilleur aller + retour est à son minimum depuis le début du suivi. Bon moment pour réserver si les horaires conviennent.'}
+    if pente > 1:
+        return {'niveau': 'alerte', 'titre': 'Tendance à la hausse',
+                'texte': f"+{pente:.0f} €/jour en moyenne sur 7 jours. Attendre comporte un risque ; envisager de réserver."}
+    if pente < -1:
+        return {'niveau': 'neutre', 'titre': 'Tendance à la baisse',
+                'texte': f"{pente:.0f} €/jour en moyenne sur 7 jours. On peut patienter en surveillant les alertes."}
+    return {'niveau': 'neutre', 'titre': 'Prix stables',
+            'texte': f"Aucune tendance nette sur 7 jours. Prix actuel {cur - mn:.0f} € au-dessus du plus bas observé."}
+
+
+def alert(data):
+    """Texte d'alerte si le meilleur A+R vient de baisser nettement ou d'atteindre un plus bas."""
+    q = [r for r in data['quotidien'] if 'ar' in r]
+    if len(q) < 2:
+        return None
+    cur, prev = q[-1]['ar'], q[-2]['ar']
+    prev_min = min(r['ar'] for r in q[:-1])
+    drop_pct = (prev - cur) / prev * 100
+    if cur < prev_min - 0.005 or drop_pct >= ALERT_DROP_PCT:
+        offres = {o['key']: o for o in data['offres']}
+        lines = [f"Meilleur aller + retour : **{cur:.2f} €** (veille {prev:.2f} €, plus bas précédent {prev_min:.2f} €).", '']
+        for sens in ('aller', 'retour'):
+            o = offres.get(q[-1].get(f'{sens}_offre'))
+            if o:
+                lines.append(f"- {sens.capitalize()} : {o['dernier']:.2f} € — {o['company']}, {o['port']}, {o['depart']} à {o['heure']} ({o['cabine']})")
+        lines += ['', 'Devis indicatifs, à confirmer sur le site du vendeur avant achat.']
+        title = ('Nouveau plus bas' if cur < prev_min - 0.005 else f'Baisse de {drop_pct:.0f} %') + f' : {cur:.0f} € aller + retour'
+        return title, '\n'.join(lines)
+    return None
+
+
+def main():
+    DOCS.mkdir(exist_ok=True)
+    data = build()
+    (DOCS / 'data.json').write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    a = alert(data)
+    out = ROOT.parent / 'alerte.md'
+    if a:
+        out.write_text(a[0] + '\n' + a[1] + '\n', encoding='utf-8')
+        print('Alerte :', a[0], flush=True)
+    elif out.exists():
+        out.unlink()
+    print('Tableau de bord :', len(data['offres']), 'offres,', len(data['jours']), 'jour(s)', flush=True)
+
+
+if __name__ == '__main__':
+    main()

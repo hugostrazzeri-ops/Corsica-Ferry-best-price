@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corsica · tendance des prix</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d2433;--mute:#6b7280;--line:#e5e3dd;--blue:#2a6fdb;--orange:#e0752d;--green:#1b8a5a;--red:#c2410c}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 12px}.sub{color:var(--mute);font-size:13px}
+.grid{display:grid;gap:12px}.k4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.k2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:12px}
+.kpi .v{font-size:26px;font-weight:650}.kpi .l{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.down{color:var(--green)}.up{color:var(--red)}
+.signal{border-left:5px solid var(--mute)}.signal.bon{border-color:var(--green)}.signal.alerte{border-color:var(--red)}.signal.neutre{border-color:var(--blue)}
+.signal b{font-size:17px}
+canvas{max-height:320px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:nth-child(-n+3),td:nth-child(-n+3){text-align:left}th{color:var(--mute);font-weight:600;cursor:pointer;user-select:none}
+tr.sel{background:#eef4ff}tbody tr{cursor:pointer}tr.off td{color:#aaa}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.scroll{overflow-x:auto}.note{color:var(--mute);font-size:12.5px;margin-top:8px}
+ul.facts{margin:0;padding-left:18px}ul.facts li{margin:4px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Corsica 2027 · tendance des prix</h1>
+<div class="sub">2 adultes + 2 enfants · SEAT Arona avec coffre · cabine 4 lits · aller 17–21 juil., retour 5–9 août · <span id="maj"></span></div>
+
+<div id="signal" class="card signal"></div>
+
+<div class="grid k4" id="kpis"></div>
+
+<div class="card"><h2>Meilleur aller + retour</h2><canvas id="cAR"></canvas>
+<div class="note">Somme du meilleur aller et du meilleur retour du jour, toutes compagnies. Moyenne mobile sur 7 relevés.</div></div>
+
+<div class="grid k2">
+<div class="card"><h2>Meilleur prix par compagnie</h2><canvas id="cComp"></canvas></div>
+<div class="card"><h2>Analyse</h2><ul class="facts" id="facts"></ul>
+<h2 style="margin-top:16px">Variations selon le jour de relevé</h2><canvas id="cDow" style="max-height:200px"></canvas></div>
+</div>
+
+<div class="card"><h2>Explorer une traversée</h2>
+<div class="filters">
+<select id="fSens"><option value="">Tous les sens</option><option value="aller">Aller</option><option value="retour">Retour</option></select>
+<select id="fComp"><option value="">Toutes compagnies</option><option>Corsica Ferries</option><option>Corsica Linea</option></select>
+<select id="fActif"><option value="1">Offres du dernier relevé</option><option value="">Toutes, y compris disparues</option></select>
+</div>
+<canvas id="cOffre" style="max-height:260px"></canvas>
+<div class="scroll"><table><thead><tr>
+<th data-k="sens">Sens</th><th data-k="depart">Départ</th><th data-k="company">Compagnie</th><th data-k="dernier">Prix</th><th data-k="variation_veille">Δ relevé préc.</th><th data-k="min">Min</th><th data-k="max">Max</th><th data-k="pente_jour">€/jour</th><th data-k="n">Relevés</th>
+</tr></thead><tbody id="tb"></tbody></table></div>
+<div class="note">Cliquer une ligne pour afficher son historique. « €/jour » = pente de la tendance (moindres carrés, ≥ 3 relevés).</div>
+</div>
+
+<div class="card"><h2>Sources</h2><div id="src" class="sub"></div>
+<div class="note">Devis indicatifs collectés automatiquement chaque matin (Ferryhopper pour Corsica Ferries, simulation sur le site Corsica Linea). Aucun historique antérieur au début du suivi n'est inventé. Prix et disponibilité à confirmer sur le site du vendeur avant achat.</div></div>
+</main>
+<script>
+const eur=v=>v==null?'—':v.toLocaleString('fr-CH',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const sgn=v=>v==null?'—':(v>0?'+':'')+eur(v);
+const cls=v=>v==null||Math.abs(v)<.005?'':(v<0?'down':'up');
+const fd=d=>new Date(d+'T12:00').toLocaleDateString('fr-CH',{day:'2-digit',month:'2-digit'});
+const fdw=d=>new Date(d+'T12:00').toLocaleDateString('fr-CH',{weekday:'short',day:'2-digit',month:'2-digit'});
+const C={blue:'#2a6fdb',orange:'#e0752d',green:'#1b8a5a',grey:'#9ca3af'};
+Chart.defaults.font.family='-apple-system,Segoe UI,Roboto,sans-serif';Chart.defaults.color='#6b7280';
+const yEur={ticks:{callback:v=>v.toLocaleString('fr-CH')+' €'},grid:{color:'#eee'}};
+let D,offChart,sortK='dernier',sortDir=1,selKey=null;
+
+fetch('data.json?'+Date.now()).then(r=>r.json()).then(d=>{D=d;render()});
+
+function render(){
+ const a=D.analyse,q=D.quotidien;
+ document.getElementById('maj').textContent='mis à jour '+new Date(D.genere).toLocaleString('fr-CH',{dateStyle:'short',timeStyle:'short'});
+ const s=a.signal||{niveau:'attente',titre:'Aucune donnée',texte:''};
+ const el=document.getElementById('signal');el.className='card signal '+s.niveau;el.innerHTML=`<b>${s.titre}</b><div>${s.texte}</div>`;
+ const k=[['Meilleur A+R',eur(a.ar_actuel),''],['vs relevé précédent',sgn(a.ar_veille),cls(a.ar_veille)],
+  ['vs plus bas observé',sgn(a.ar_actuel-a.ar_min),cls(a.ar_actuel-a.ar_min)],['Départ dans',a.jours_avant_depart+' jours','']];
+ document.getElementById('kpis').innerHTML=k.map(([l,v,c])=>`<div class="card kpi"><div class="l">${l}</div><div class="v ${c}">${v}</div></div>`).join('');
+
+ const ar=q.filter(r=>r.ar!=null),labels=ar.map(r=>fd(r.jour)),vals=ar.map(r=>r.ar);
+ const mm=vals.map((_,i)=>{const w=vals.slice(Math.max(0,i-6),i+1);return w.length<3?null:+(w.reduce((x,y)=>x+y)/w.length).toFixed(2)});
+ new Chart(cAR,{type:'line',data:{labels,datasets:[
+  {label:'Meilleur A+R',data:vals,borderColor:C.green,backgroundColor:C.green,tension:.2,pointRadius:3},
+  {label:'Moyenne 7 relevés',data:mm,borderColor:C.grey,borderDash:[5,4],pointRadius:0,spanGaps:true},
+  {label:'Plus bas observé',data:vals.map(()=>a.ar_min),borderColor:'#86efac',borderWidth:1,pointRadius:0}]},
+  options:{interaction:{mode:'index',intersect:false},scales:{y:yEur},plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+' : '+eur(c.raw)}}}}});
+
+ const ser=(lab,key,col,dash)=>({label:lab,data:q.map(r=>r[key]??null),borderColor:col,backgroundColor:col,borderDash:dash,spanGaps:false,tension:.2,pointRadius:3});
+ new Chart(cComp,{type:'line',data:{labels:q.map(r=>fd(r.jour)),datasets:[
+  ser('Ferries · aller','aller|Corsica Ferries',C.blue,[]),ser('Ferries · retour','retour|Corsica Ferries',C.blue,[5,4]),
+  ser('Linea · aller','aller|Corsica Linea',C.orange,[]),ser('Linea · retour','retour|Corsica Linea',C.orange,[5,4])]},
+  options:{interaction:{mode:'index',intersect:false},scales:{y:yEur},plugins:{legend:{labels:{boxWidth:14}},tooltip:{callbacks:{label:c=>c.dataset.label+' : '+eur(c.raw)}}}}});
+
+ const act=D.offres.filter(o=>o.actif),h=act.reduce((s,o)=>s+(o.variation_veille>0?1:0),0),b=act.reduce((s,o)=>s+(o.variation_veille<0?1:0),0);
+ const facts=[`${a.nb_releves} jour(s) de relevé, du ${fd(a.premier)} au ${fd(a.dernier)}.`,
+  `Plus bas A+R : <b>${eur(a.ar_min)}</b> (${fd(a.ar_min_jour)}) · plus haut : ${eur(a.ar_max)} · moyenne : ${eur(a.ar_moyenne)}.`,
+  `Dernier relevé : <span class="down">${b} offre(s) en baisse</span>, <span class="up">${h} en hausse</span>, ${act.length-b-h} stable(s) ou nouvelles.`];
+ if(a.ar_pente_7j!=null)facts.push(`Tendance sur 7 relevés : <b class="${cls(a.ar_pente_7j)}">${sgn(a.ar_pente_7j)}/jour</b>.`);
+ if(a.ar_7j!=null)facts.push(`Sur 7 relevés : ${sgn(a.ar_7j)}.`);
+ if(a.nb_releves<14)facts.push('L’analyse par jour de la semaine devient fiable après 3–4 semaines de suivi.');
+ document.getElementById('facts').innerHTML=facts.map(f=>`<li>${f}</li>`).join('');
+ new Chart(cDow,{type:'bar',data:{labels:['lun','mar','mer','jeu','ven','sam','dim'],datasets:[
+  {label:'Baisses',data:a.jours_semaine.map(x=>x.baisses),backgroundColor:C.green},{label:'Hausses',data:a.jours_semaine.map(x=>x.hausses),backgroundColor:'#f59e0b'}]},
+  options:{scales:{y:{ticks:{precision:0},grid:{color:'#eee'}}},plugins:{legend:{labels:{boxWidth:14}}}}});
+
+ document.getElementById('src').innerHTML=Object.entries(D.sources).map(([n,s])=>`${n} : ${s.statut} le ${new Date(s.debut).toLocaleString('fr-CH',{dateStyle:'short',timeStyle:'short'})} (${s.offres} offres)`).join('<br>');
+ ['fSens','fComp','fActif'].forEach(i=>document.getElementById(i).onchange=table);
+ document.querySelectorAll('th').forEach(th=>th.onclick=()=>{const kk=th.dataset.k;sortDir=sortK===kk?-sortDir:1;sortK=kk;table()});
+ table();
+}
+
+function table(){
+ const s=fSens.value,c=fComp.value,on=fActif.value;
+ let L=D.offres.filter(o=>(!s||o.sens===s)&&(!c||o.company===c)&&(!on||o.actif)).map(o=>({...o,n:o.points.length}));
+ L.sort((x,y)=>{const u=x[sortK],v=y[sortK];return (u==null)-(v==null)||(u<v?-1:u>v?1:0)*sortDir});
+ tb.innerHTML=L.map(o=>`<tr data-k="${o.key}" class="${o.key===selKey?'sel':''} ${o.actif?'':'off'}">
+  <td>${o.sens}</td><td>${fdw(o.depart)} ${o.heure} · ${o.cabine}</td><td>${o.company.replace('Corsica ','')}</td>
+  <td><b>${eur(o.dernier)}</b></td><td class="${cls(o.variation_veille)}">${sgn(o.variation_veille)}</td><td>${eur(o.min)}</td><td>${eur(o.max)}</td>
+  <td class="${cls(o.pente_jour)}">${o.pente_jour==null?'—':sgn(o.pente_jour)}</td><td>${o.n}</td></tr>`).join('');
+ tb.querySelectorAll('tr').forEach(tr=>tr.onclick=()=>{selKey=tr.dataset.k;table()});
+ if(!selKey&&L.length)selKey=L[0].key;
+ const o=D.offres.find(x=>x.key===selKey)||L[0];if(!o)return;
+ if(offChart)offChart.destroy();
+ const pm=Object.fromEntries(o.points);
+ offChart=new Chart(cOffre,{type:'line',data:{labels:D.jours.map(fd),datasets:[{label:`${o.sens} ${fdw(o.depart)} ${o.heure} · ${o.company} · ${o.cabine}`,
+  data:D.jours.map(d=>pm[d]??null),borderColor:o.company.includes('Ferries')?C.blue:C.orange,backgroundColor:o.company.includes('Ferries')?C.blue:C.orange,pointRadius:4,spanGaps:false,tension:.2}]},
+  options:{scales:{y:yEur},plugins:{tooltip:{callbacks:{label:c=>eur(c.raw)}}}}});
+}
+</script>
+</body>
+</html>

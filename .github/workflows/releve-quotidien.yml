@@ -2,11 +2,11 @@ name: Relevé quotidien des prix
 
 on:
   schedule:
-    - cron: '17 5 * * *'   # chaque jour vers 06:17 (heure suisse d'hiver)
+    - cron: '17 5,17 * * *'   # deux fois par jour, vers 06:17 et 18:17 (heure suisse d'hiver)
   workflow_dispatch:
     inputs:
       forcer:
-        description: 'Ignorer le garde-fou de 20 h entre deux relevés'
+        description: 'Ignorer le garde-fou de 9 h entre deux relevés'
         type: boolean
         default: false
   push:

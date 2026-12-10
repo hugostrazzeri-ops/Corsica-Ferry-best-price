@@ -23,17 +23,23 @@ ALERT_DROP_PCT = 3.0  # alerte si le meilleur A+R baisse d'au moins 3 % ou attei
 
 
 def local_day(ts):
+    """Créneau de relevé : 'AAAA-MM-JJT06' (matin) ou 'AAAA-MM-JJT18' (soir), heure suisse."""
     d = datetime.fromisoformat(ts)
     if d.tzinfo is None:
         d = d.replace(tzinfo=ZoneInfo('UTC'))
-    return d.astimezone(TZ).date().isoformat()
+    d = d.astimezone(TZ)
+    return d.date().isoformat() + ('T06' if d.hour < 14 else 'T18')
+
+
+def jour(slot):
+    return date.fromisoformat(slot[:10])
 
 
 def slope_per_day(points):
     """Pente (€/jour) par moindres carrés sur [(jour_iso, prix)]."""
     if len(points) < 3:
         return None
-    xs = [date.fromisoformat(d).toordinal() for d, _ in points]
+    xs = [jour(d).toordinal() + (0.5 if d.endswith('T18') else 0) for d, _ in points]
     ys = [p for _, p in points]
     mx, my = statistics.fmean(xs), statistics.fmean(ys)
     den = sum((x - mx) ** 2 for x in xs)
@@ -119,22 +125,24 @@ def build():
             'ar_min_jour': ar[vals.index(min(vals))][0],
             'ar_moyenne': round(statistics.fmean(vals), 2),
             'ar_veille': round(cur - vals[-2], 2) if len(vals) > 1 else None,
-            'ar_7j': round(cur - vals[-8], 2) if len(vals) > 7 else None,
-            'ar_pente_7j': slope_per_day(ar[-7:]),
+            'ar_7j': round(cur - vals[-15], 2) if len(vals) > 14 else None,
+            'ar_pente_7j': slope_per_day(ar[-14:]),
             'ar_pente_tout': slope_per_day(ar),
             'position': round((cur - min(vals)) / (max(vals) - min(vals)) * 100) if max(vals) > min(vals) else None,
         })
-        analyse['jours_avant_depart'] = (DEPARTS['aller'] - date.fromisoformat(last_day)).days
+        analyse['jours_avant_depart'] = (DEPARTS['aller'] - jour(last_day)).days
         analyse['signal'] = signal(analyse)
 
     # Jour de la semaine des variations (sur toutes les offres)
     dow = {i: {'hausses': 0, 'baisses': 0} for i in range(7)}
+    creneau = {c: {'hausses': 0, 'baisses': 0} for c in ('matin', 'soir')}
     for o in offers.values():
         for (d0, p0), (d1, p1) in zip(o['points'], o['points'][1:]):
-            wd = date.fromisoformat(d1).weekday()
-            if p1 > p0 + 0.005: dow[wd]['hausses'] += 1
-            elif p1 < p0 - 0.005: dow[wd]['baisses'] += 1
+            wd = jour(d1).weekday(); cr = 'soir' if d1.endswith('T18') else 'matin'
+            if p1 > p0 + 0.005: dow[wd]['hausses'] += 1; creneau[cr]['hausses'] += 1
+            elif p1 < p0 - 0.005: dow[wd]['baisses'] += 1; creneau[cr]['baisses'] += 1
     analyse['jours_semaine'] = [dow[i] for i in range(7)]
+    analyse['creneaux'] = creneau
 
     last_runs = {}
     for r in runs:
@@ -207,9 +215,9 @@ def propositions(offers):
 
 def signal(a):
     n = a['nb_releves']
-    if n < 7:
+    if n < 14:
         return {'niveau': 'attente', 'titre': 'Collecte en cours',
-                'texte': f"{n} relevé(s) seulement. Il faut au moins 7 jours pour dégager une tendance, idéalement 3–4 semaines."}
+                'texte': f"{n} relevé(s) seulement (2 par jour). Il faut au moins 7 jours pour dégager une tendance, idéalement 3–4 semaines."}
     cur, mn = a['ar_actuel'], a['ar_min']
     pente = a.get('ar_pente_7j') or 0
     if cur <= mn * 1.01:
@@ -217,10 +225,10 @@ def signal(a):
                 'texte': 'Le meilleur aller + retour est à son minimum depuis le début du suivi. Bon moment pour réserver si les horaires conviennent.'}
     if pente > 1:
         return {'niveau': 'alerte', 'titre': 'Tendance à la hausse',
-                'texte': f"+{pente:.0f} €/jour en moyenne sur 7 jours. Attendre comporte un risque ; envisager de réserver."}
+                'texte': f"+{pente:.0f} €/jour en moyenne sur 7 jours (14 relevés). Attendre comporte un risque ; envisager de réserver."}
     if pente < -1:
         return {'niveau': 'neutre', 'titre': 'Tendance à la baisse',
-                'texte': f"{pente:.0f} €/jour en moyenne sur 7 jours. On peut patienter en surveillant les alertes."}
+                'texte': f"{pente:.0f} €/jour en moyenne sur 7 jours (14 relevés). On peut patienter en surveillant les alertes."}
     return {'niveau': 'neutre', 'titre': 'Prix stables',
             'texte': f"Aucune tendance nette sur 7 jours. Prix actuel {cur - mn:.0f} € au-dessus du plus bas observé."}
 

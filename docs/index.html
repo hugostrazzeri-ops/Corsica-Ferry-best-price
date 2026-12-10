@@ -44,7 +44,7 @@ ul.facts{margin:0;padding-left:18px}ul.facts li{margin:4px 0}
 <div class="note">Calculées sur les offres du dernier relevé (cabine 4 lits, voiture, famille complète). Recalculées chaque matin.</div></div>
 
 <div class="card"><h2>Meilleur aller + retour</h2><canvas id="cAR"></canvas>
-<div class="note">Somme du meilleur aller et du meilleur retour du jour, toutes compagnies. Moyenne mobile sur 7 relevés.</div></div>
+<div class="note">Somme du meilleur aller et du meilleur retour du jour, toutes compagnies. Moyenne mobile sur 7 jours (14 relevés).</div></div>
 
 <div class="grid k2">
 <div class="card"><h2>Meilleur prix par compagnie</h2><canvas id="cComp"></canvas></div>
@@ -72,7 +72,7 @@ ul.facts{margin:0;padding-left:18px}ul.facts li{margin:4px 0}
 const eur=v=>v==null?'—':v.toLocaleString('fr-CH',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
 const sgn=v=>v==null?'—':(v>0?'+':'')+eur(v);
 const cls=v=>v==null||Math.abs(v)<.005?'':(v<0?'down':'up');
-const fd=d=>new Date(d+'T12:00').toLocaleDateString('fr-CH',{day:'2-digit',month:'2-digit'});
+const fd=d=>d.length>10?new Date(d.slice(0,10)+'T12:00').toLocaleDateString('fr-CH',{day:'2-digit',month:'2-digit'})+(d.endsWith('T18')?' soir':' matin'):new Date(d+'T12:00').toLocaleDateString('fr-CH',{day:'2-digit',month:'2-digit'});
 const fdw=d=>new Date(d+'T12:00').toLocaleDateString('fr-CH',{weekday:'short',day:'2-digit',month:'2-digit'});
 const C={blue:'#2a6fdb',orange:'#e0752d',green:'#1b8a5a',grey:'#9ca3af'};
 Chart.defaults.font.family='-apple-system,Segoe UI,Roboto,sans-serif';Chart.defaults.color='#6b7280';
@@ -96,10 +96,10 @@ function render(){
   <div class="t">${eur(p.total)}</div><div class="sub"><span class="${cls(p.variation)}">${p.variation==null?'':sgn(p.variation)+' vs relevé préc. · '}</span>${p.nuits_sur_place} nuits sur place</div>
   ${leg('Aller',p.aller)}${leg('Retour',p.retour)}<div class="note">${p.critere}</div></div>`).join('')||'<div class="sub">Pas encore de données.</div>';
  const ar=q.filter(r=>r.ar!=null),labels=ar.map(r=>fd(r.jour)),vals=ar.map(r=>r.ar);
- const mm=vals.map((_,i)=>{const w=vals.slice(Math.max(0,i-6),i+1);return w.length<3?null:+(w.reduce((x,y)=>x+y)/w.length).toFixed(2)});
+ const mm=vals.map((_,i)=>{const w=vals.slice(Math.max(0,i-13),i+1);return w.length<4?null:+(w.reduce((x,y)=>x+y)/w.length).toFixed(2)});
  new Chart(cAR,{type:'line',data:{labels,datasets:[
   {label:'Meilleur A+R',data:vals,borderColor:C.green,backgroundColor:C.green,tension:.2,pointRadius:3},
-  {label:'Moyenne 7 relevés',data:mm,borderColor:C.grey,borderDash:[5,4],pointRadius:0,spanGaps:true},
+  {label:'Moyenne 7 jours',data:mm,borderColor:C.grey,borderDash:[5,4],pointRadius:0,spanGaps:true},
   {label:'Plus bas observé',data:vals.map(()=>a.ar_min),borderColor:'#86efac',borderWidth:1,pointRadius:0}]},
   options:{interaction:{mode:'index',intersect:false},scales:{y:yEur},plugins:{tooltip:{callbacks:{label:c=>c.dataset.label+' : '+eur(c.raw)}}}}});
 
@@ -110,12 +110,13 @@ function render(){
   options:{interaction:{mode:'index',intersect:false},scales:{y:yEur},plugins:{legend:{labels:{boxWidth:14}},tooltip:{callbacks:{label:c=>c.dataset.label+' : '+eur(c.raw)}}}}});
 
  const act=D.offres.filter(o=>o.actif),h=act.reduce((s,o)=>s+(o.variation_veille>0?1:0),0),b=act.reduce((s,o)=>s+(o.variation_veille<0?1:0),0);
- const facts=[`${a.nb_releves} jour(s) de relevé, du ${fd(a.premier)} au ${fd(a.dernier)}.`,
+ const facts=[`${a.nb_releves} relevé(s), du ${fd(a.premier)} au ${fd(a.dernier)} (2 par jour, vers 6 h et 18 h).`,
   `Plus bas A+R : <b>${eur(a.ar_min)}</b> (${fd(a.ar_min_jour)}) · plus haut : ${eur(a.ar_max)} · moyenne : ${eur(a.ar_moyenne)}.`,
   `Dernier relevé : <span class="down">${b} offre(s) en baisse</span>, <span class="up">${h} en hausse</span>, ${act.length-b-h} stable(s) ou nouvelles.`];
- if(a.ar_pente_7j!=null)facts.push(`Tendance sur 7 relevés : <b class="${cls(a.ar_pente_7j)}">${sgn(a.ar_pente_7j)}/jour</b>.`);
- if(a.ar_7j!=null)facts.push(`Sur 7 relevés : ${sgn(a.ar_7j)}.`);
- if(a.nb_releves<14)facts.push('L’analyse par jour de la semaine devient fiable après 3–4 semaines de suivi.');
+ if(a.creneaux)facts.push(`Variations au relevé du matin : ${a.creneaux.matin.baisses} baisses / ${a.creneaux.matin.hausses} hausses · du soir : ${a.creneaux.soir.baisses} / ${a.creneaux.soir.hausses}.`);
+ if(a.ar_pente_7j!=null)facts.push(`Tendance sur 7 jours : <b class="${cls(a.ar_pente_7j)}">${sgn(a.ar_pente_7j)}/jour</b>.`);
+ if(a.ar_7j!=null)facts.push(`Sur 7 jours : ${sgn(a.ar_7j)}.`);
+ if(a.nb_releves<28)facts.push('L’analyse par jour de la semaine devient fiable après 3–4 semaines de suivi.');
  document.getElementById('facts').innerHTML=facts.map(f=>`<li>${f}</li>`).join('');
  new Chart(cDow,{type:'bar',data:{labels:['lun','mar','mer','jeu','ven','sam','dim'],datasets:[
   {label:'Baisses',data:a.jours_semaine.map(x=>x.baisses),backgroundColor:C.green},{label:'Hausses',data:a.jours_semaine.map(x=>x.hausses),backgroundColor:'#f59e0b'}]},

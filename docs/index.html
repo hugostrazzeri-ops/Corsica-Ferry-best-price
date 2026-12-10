@@ -10,7 +10,8 @@
 *{box-sizing:border-box}body{margin:0;font:15px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
 main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 12px}.sub{color:var(--mute);font-size:13px}
-.grid{display:grid;gap:12px}.k4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.k2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.grid{display:grid;gap:12px}.k4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.k3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.prop{border:1px solid var(--line);border-radius:10px;padding:12px}.prop .t{font-size:24px;font-weight:650;margin:4px 0}.prop .leg{font-size:13.5px;margin-top:8px}.prop .leg b{display:inline-block;width:52px;color:var(--mute);font-weight:600}.rank{display:inline-block;background:var(--ink);color:#fff;border-radius:99px;width:22px;height:22px;text-align:center;font-size:13px;line-height:22px;margin-right:6px}
+.k2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:12px}
 .kpi .v{font-size:26px;font-weight:650}.kpi .l{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 .down{color:var(--green)}.up{color:var(--red)}
@@ -33,6 +34,9 @@ ul.facts{margin:0;padding-left:18px}ul.facts li{margin:4px 0}
 <div id="signal" class="card signal"></div>
 
 <div class="grid k4" id="kpis"></div>
+
+<div class="card"><h2>Les 3 meilleures combinaisons du jour</h2><div class="grid k3" id="props"></div>
+<div class="note">Calculées sur les offres du dernier relevé (cabine 4 lits, voiture, famille complète). Recalculées chaque matin.</div></div>
 
 <div class="card"><h2>Meilleur aller + retour</h2><canvas id="cAR"></canvas>
 <div class="note">Somme du meilleur aller et du meilleur retour du jour, toutes compagnies. Moyenne mobile sur 7 relevés.</div></div>
@@ -81,6 +85,10 @@ function render(){
   ['vs plus bas observé',sgn(a.ar_actuel-a.ar_min),cls(a.ar_actuel-a.ar_min)],['Départ dans',a.jours_avant_depart+' jours','']];
  document.getElementById('kpis').innerHTML=k.map(([l,v,c])=>`<div class="card kpi"><div class="l">${l}</div><div class="v ${c}">${v}</div></div>`).join('');
 
+ const leg=(l,o)=>`<div class="leg"><b>${l}</b>${fdw(o.depart)} ${o.heure} · ${o.company.replace('Corsica ','')} (${o.port}) · ${o.cabine} · <b style="width:auto;color:inherit">${eur(o.dernier)}</b></div>`;
+ document.getElementById('props').innerHTML=(D.propositions||[]).map((p,i)=>`<div class="prop"><div><span class="rank">${i+1}</span><b>${p.titre}</b></div>
+  <div class="t">${eur(p.total)}</div><div class="sub"><span class="${cls(p.variation)}">${p.variation==null?'':sgn(p.variation)+' vs relevé préc. · '}</span>${p.nuits_sur_place} nuits sur place</div>
+  ${leg('Aller',p.aller)}${leg('Retour',p.retour)}<div class="note">${p.critere}</div></div>`).join('')||'<div class="sub">Pas encore de données.</div>';
  const ar=q.filter(r=>r.ar!=null),labels=ar.map(r=>fd(r.jour)),vals=ar.map(r=>r.ar);
  const mm=vals.map((_,i)=>{const w=vals.slice(Math.max(0,i-6),i+1);return w.length<3?null:+(w.reduce((x,y)=>x+y)/w.length).toFixed(2)});
  new Chart(cAR,{type:'line',data:{labels,datasets:[

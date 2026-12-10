@@ -135,8 +135,38 @@ def build():
         last_runs[PROVIDERS[r['provider']]] = {'debut': r['started_at'], 'statut': r['status'], 'offres': r['count']}
 
     return {'genere': datetime.now(TZ).isoformat(timespec='minutes'), 'departs': {k: v.isoformat() for k, v in DEPARTS.items()},
-            'sources': last_runs, 'jours': days, 'quotidien': daily, 'analyse': analyse,
+            'sources': last_runs, 'jours': days, 'propositions': propositions(offers), 'quotidien': daily, 'analyse': analyse,
             'offres': sorted(offers.values(), key=lambda o: (o['sens'], o['depart'], o['heure'], o['company'], o['cabine']))}
+
+
+def propositions(offers):
+    """3 combinaisons aller + retour parmi les offres du dernier relevé, chacune selon un critère."""
+    act = [o for o in offers.values() if o['actif']]
+    al = [o for o in act if o['sens'] == 'aller']
+    re_ = [o for o in act if o['sens'] == 'retour']
+    combos = sorted(((a['dernier'] + r['dernier'], a, r) for a in al for r in re_), key=lambda t: t[0])
+    ecart = lambda o: abs((date.fromisoformat(o['depart']) - DEPARTS[o['sens']]).days)
+    nuit = lambda o: o['heure'] >= '18:00'
+    criteres = [
+        ('Le moins cher', 'Meilleur total aller + retour, toutes dates de la fenêtre.', lambda a, r: True),
+        ('Au plus près des dates prévues', 'Départs à 1 jour maximum du 19 juillet et du 7 août.', lambda a, r: ecart(a) <= 1 and ecart(r) <= 1),
+        ('Traversées du soir', 'Départs à partir de 18 h dans les deux sens : la cabine sert vraiment, journée sur place préservée.', lambda a, r: nuit(a) and nuit(r)),
+    ]
+    out, pris = [], set()
+    for titre, texte, ok in criteres:
+        for total, a, r in combos:
+            k = (a['key'], r['key'])
+            if k in pris or not ok(a, r):
+                continue
+            pris.add(k)
+            var = [o['variation_veille'] for o in (a, r) if o['variation_veille'] is not None]
+            sejour = (date.fromisoformat(r['depart']) - date.fromisoformat(a['depart'])).days
+            pick = lambda o: {x: o[x] for x in ('key', 'company', 'port', 'depart', 'heure', 'cabine', 'dernier', 'variation_veille', 'min')}
+            out.append({'titre': titre, 'critere': texte, 'total': round(total, 2),
+                        'variation': round(sum(var), 2) if var else None, 'nuits_sur_place': sejour,
+                        'aller': pick(a), 'retour': pick(r)})
+            break
+    return out
 
 
 def signal(a):

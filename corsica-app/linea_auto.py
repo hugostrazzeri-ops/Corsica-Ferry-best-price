@@ -6,12 +6,13 @@ from contextlib import closing
 from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlencode
-import corsica_linea
+import corsica_linea, fenetres
 
 DB=Path(__file__).resolve().parent/'tarifs.sqlite3'
 PROVIDER='Corsica Linea / suivi automatique'
 SOURCE='https://www.corsicalinea.com/tsw/search/'
-WINDOWS=[('aller',date(2027,7,19),'CONTINENT_CORSE','MRS','BIA','MARSEILLE','BASTIA'),('retour',date(2027,8,7),'CORSE_CONTINENT','BIA','MRS','BASTIA','MARSEILLE')]
+# La grille du site affiche 5 jours centrés sur la date recherchée : plusieurs recherches couvrent les fenêtres.
+WINDOWS=[('aller',date(2027,7,17),'CONTINENT_CORSE','MRS','BIA','MARSEILLE','BASTIA'),('aller',date(2027,7,21),'CONTINENT_CORSE','MRS','BIA','MARSEILLE','BASTIA'),('retour',date(2027,8,5),'CORSE_CONTINENT','BIA','MRS','BASTIA','MARSEILLE')]
 
 def now():return datetime.now().astimezone().isoformat(timespec='seconds')
 def connection():
@@ -44,11 +45,12 @@ def tasks():
   for v in values:
    if (v.get('portFromCode'),v.get('portToCode'))!=(origin,dest):continue
    dt=datetime.fromisoformat(v['departureDate']);delta=(dt.date()-center).days
-   if abs(delta)>2:continue
+   if abs(delta)>2 or dt.date() not in (fenetres.ALLER if direction=='aller' else fenetres.RETOUR):continue
    if not isinstance(v.get('bookable'),bool) or not isinstance(v.get('hasSpaceForVehicles'),bool) or not isinstance(v.get('availableCabinCount'),int):raise ValueError('Disponibilités inconnues')
    if not v['bookable'] or not v['hasSpaceForVehicles'] or v['availableCabinCount']==0:continue
    pkg=v.get('pkgKey');ship=v.get('shipName');shipcode=v.get('shipCode')
-   if not all(isinstance(x,str) and x for x in (pkg,ship,shipcode)) or pkg in seen:raise ValueError('Départ invalide ou dupliqué')
+   if not all(isinstance(x,str) and x for x in (pkg,ship,shipcode)):raise ValueError('Départ invalide')
+   if pkg in seen:continue  # même départ vu par deux recherches qui se chevauchent
    seen.add(pkg);result.append({'direction':direction,'center':center.isoformat(),'date':dt.date().isoformat(),'time':dt.strftime('%H:%M'),'route':route,'from':portfrom,'to':portto,'pkg':pkg,'ship':ship,'shipcode':shipcode,'column':delta+3})
  if len(result)>20:raise ValueError('Trop de traversées ; limite de sécurité atteinte')
  if not all(any(t['direction']==direction for t in result) for direction in ('aller','retour')):raise ValueError('Aucune traversée exploitable dans un sens ; couverture non confirmée')

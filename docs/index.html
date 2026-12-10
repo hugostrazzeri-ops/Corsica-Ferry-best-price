@@ -11,6 +11,9 @@
 main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 12px}.sub{color:var(--mute);font-size:13px}
 .grid{display:grid;gap:12px}.k4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.k3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.prop{border:1px solid var(--line);border-radius:10px;padding:12px}.prop .t{font-size:24px;font-weight:650;margin:4px 0}.prop .leg{font-size:13.5px;margin-top:8px}.prop .leg b{display:inline-block;width:52px;color:var(--mute);font-weight:600}.rank{display:inline-block;background:var(--ink);color:#fff;border-radius:99px;width:22px;height:22px;text-align:center;font-size:13px;line-height:22px;margin-right:6px}
+.hero{border:2px solid var(--ink)}.hero .big{font-size:38px;font-weight:700;line-height:1.1;margin:6px 0}.hero .legs{display:grid;gap:6px;margin:10px 0 14px;font-size:14.5px}.hero .legs b{color:var(--mute);display:inline-block;width:56px}
+table.mx{min-width:420px}table.mx th,table.mx td{text-align:center}table.mx td{font-variant-numeric:tabular-nums;border:2px solid #fff;border-radius:6px}table.mx td.best{outline:2px solid var(--ink);font-weight:700}table.mx th:first-child,table.mx td:first-child{text-align:left}
+ol.top{margin:8px 0 0;padding-left:20px;font-size:14px}ol.top li{margin:4px 0}
 .k2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:12px}
 .kpi .v{font-size:26px;font-weight:650}.kpi .l{color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
@@ -29,7 +32,9 @@ ul.facts{margin:0;padding-left:18px}ul.facts li{margin:4px 0}
 <body>
 <main>
 <h1>Corsica 2027 · tendance des prix</h1>
-<div class="sub">2 adultes + 2 enfants · SEAT Arona avec coffre · cabine 4 lits · aller 17–21 juil., retour 5–9 août · <span id="maj"></span></div>
+<div class="sub">2 adultes + 2 enfants · SEAT Arona avec coffre · cabine 4 lits · aller 16–22 juil., retour 3–7 août · <span id="maj"></span></div>
+
+<div class="card hero" id="soir"></div>
 
 <div id="signal" class="card signal"></div>
 
@@ -85,6 +90,7 @@ function render(){
   ['vs plus bas observé',sgn(a.ar_actuel-a.ar_min),cls(a.ar_actuel-a.ar_min)],['Départ dans',a.jours_avant_depart+' jours','']];
  document.getElementById('kpis').innerHTML=k.map(([l,v,c])=>`<div class="card kpi"><div class="l">${l}</div><div class="v ${c}">${v}</div></div>`).join('');
 
+ renderSoir();
  const leg=(l,o)=>`<div class="leg"><b>${l}</b>${fdw(o.depart)} ${o.heure} · ${o.company.replace('Corsica ','')} (${o.port}) · ${o.cabine} · <b style="width:auto;color:inherit">${eur(o.dernier)}</b></div>`;
  document.getElementById('props').innerHTML=(D.propositions||[]).map((p,i)=>`<div class="prop"><div><span class="rank">${i+1}</span><b>${p.titre}</b></div>
   <div class="t">${eur(p.total)}</div><div class="sub"><span class="${cls(p.variation)}">${p.variation==null?'':sgn(p.variation)+' vs relevé préc. · '}</span>${p.nuits_sur_place} nuits sur place</div>
@@ -119,6 +125,24 @@ function render(){
  ['fSens','fComp','fActif'].forEach(i=>document.getElementById(i).onchange=table);
  document.querySelectorAll('th').forEach(th=>th.onclick=()=>{const kk=th.dataset.k;sortDir=sortK===kk?-sortDir:1;sortK=kk;table()});
  table();
+}
+
+function renderSoir(){
+ const S=D.soir,el=document.getElementById('soir');
+ if(!S||!S.top.length){el.innerHTML='<h2>Meilleure combinaison du soir</h2><div class="sub">Pas encore de données pour ces dates.</div>';return}
+ const b=S.top[0],dv=S.veille==null?null:b.total-S.veille,lo=S.plus_bas;
+ const L=(l,o)=>`<div><b>${l}</b>${fdw(o.depart)} à ${o.heure} · ${o.company} (${o.port}) · ${o.cabine} · <strong>${eur(o.dernier)}</strong></div>`;
+ const all=S.grille.flatMap(r=>r.cellules.map(c=>c.total)).filter(v=>v!=null),mn=Math.min(...all),mx=Math.max(...all);
+ const col=v=>{if(v==null)return'';const t=mx>mn?(v-mn)/(mx-mn):0;return `background:hsl(${145-130*t} 55% ${88-6*(1-t)}%)`};
+ const grid=`<div class="scroll"><table class="mx"><thead><tr><th>Aller \\ Retour</th>${S.retour_jours.map(d=>`<th>${fdw(d)}</th>`).join('')}</tr></thead><tbody>${
+  S.grille.map(r=>`<tr><td><b>${fdw(r.aller)}</b></td>${r.cellules.map(c=>`<td class="${c.total===mn?'best':''}" style="${col(c.total)}" title="${c.total==null?'':c.nuits+' nuits'}">${c.total==null?'—':Math.round(c.total)+' €'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+ el.innerHTML=`<h2>Meilleure combinaison du soir</h2>
+  <div class="big">${eur(b.total)}</div>
+  <div class="sub"><span class="${cls(dv)}">${dv==null?'':sgn(dv)+' vs relevé préc. · '}</span>plus bas observé ${eur(lo)} · ${b.nuits} nuits sur place</div>
+  <div class="legs">${L('Aller',b.aller_offre)}${L('Retour',b.retour_offre)}</div>
+  <h2 style="font-size:14px">Toutes les dates possibles (départs à partir de 18 h)</h2>${grid}
+  <div class="note">Total famille, voiture et cabine 4 lits, meilleur prix du soir pour chaque couple de dates. Aller 16–22 juillet, retour 3–7 août au plus tard. « — » : pas de traversée du soir relevée ce jour-là (les nouvelles dates sont collectées à partir du prochain relevé).</div>
+  <h2 style="font-size:14px;margin-top:14px">Top 5</h2><ol class="top">${S.top.map(t=>`<li><b>${eur(t.total)}</b> · aller ${fdw(t.aller_offre.depart)} ${t.aller_offre.heure} (${t.aller_offre.company.replace('Corsica ','')}) · retour ${fdw(t.retour_offre.depart)} ${t.retour_offre.heure} (${t.retour_offre.company.replace('Corsica ','')}) · ${t.nuits} nuits</li>`).join('')}</ol>`;
 }
 
 function table(){

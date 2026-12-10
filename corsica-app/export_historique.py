@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import ferryhopper_quotes, linea_auto
+import ferryhopper_quotes, linea_auto, fenetres
 
 ROOT = Path(__file__).resolve().parent
 DB = ROOT / 'tarifs.sqlite3'
@@ -14,7 +14,7 @@ OUT = ROOT.parent / 'historique'
 TZ = ZoneInfo('Europe/Zurich')
 PROVIDERS = {ferryhopper_quotes.PROVIDER: 'Corsica Ferries', linea_auto.PROVIDER: 'Corsica Linea'}
 JOURS = ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim']
-SENS = {'aller': 'Aller (17–21 juil.)', 'retour': 'Retour (5–9 août)'}
+SENS = {'aller': 'Aller (16–22 juil.)', 'retour': 'Retour (3–7 août)'}
 
 
 def local(ts):
@@ -65,7 +65,7 @@ def main():
     for q in quotes:
         day = local(q['run_started']).date().isoformat()
         comp = PROVIDERS[q['run_provider']]
-        if last_run_of_day[(day, comp)] != q['refresh_id']:
+        if last_run_of_day[(day, comp)] != q['refresh_id'] or not fenetres.dans_fenetre(q['direction'], q['departure_date']):
             continue
         cabine = q['offer_key'].rsplit(':', 1)[-1] if q['offer_key'] else ''
         rows.append({'jour_releve': day, 'compagnie': comp, 'sens': q['direction'], 'port': q['port'],

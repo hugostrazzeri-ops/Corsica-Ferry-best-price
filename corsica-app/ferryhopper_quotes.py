@@ -2,7 +2,7 @@
 import json, sqlite3, time, urllib.request, urllib.parse
 from datetime import datetime,date,timedelta
 from pathlib import Path
-import ferryhopper
+import ferryhopper, fenetres
 DB=Path(__file__).resolve().parent/'tarifs.sqlite3'
 URL='https://microapi.ferryhopper.com/ferry-providers/pricing'
 PROVIDER='Ferryhopper / Corsica Ferries'
@@ -32,9 +32,9 @@ def sync():
   run=c.execute("INSERT INTO refresh_runs(started_at,status,provider) VALUES(?,?,?)",(now(),'en cours',PROVIDER)).lastrowid
  try:
   records=[];seen=set();tested=0
-  for direction,center,origin,dest in [('aller',date(2027,7,19),'SVN','BIA'),('retour',date(2027,8,7),'BIA','SVN')]:
-   for delta in range(-2,3):
-    day=(center+timedelta(days=delta)).strftime('%Y%m%d');trips=ferryhopper.get_day(origin,dest,day);time.sleep(.4)
+  for direction,days,origin,dest in [('aller',fenetres.ALLER,'SVN','BIA'),('retour',fenetres.RETOUR,'BIA','SVN')]:
+   for d in days:
+    day=d.strftime('%Y%m%d');trips=ferryhopper.get_day(origin,dest,day);time.sleep(.4)
     for t in trips:
      if t.get('company')!='COF' or t.get('provider')!='CorsicaFerries' or t.get('origin')!=origin or t.get('destination')!=dest or t.get('available') is not True or t.get('cabins') is not True or t.get('garaze') is not True:continue
      dep=t.get('departure',{});dt=datetime.strptime(dep.get('date','')+' '+dep.get('time',''),'%Y%m%d %H:%M')

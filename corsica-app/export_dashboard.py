@@ -11,14 +11,14 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import ferryhopper_quotes, linea_auto
+import ferryhopper_quotes, linea_auto, fenetres
 
 ROOT = Path(__file__).resolve().parent
 DB = ROOT / 'tarifs.sqlite3'
 DOCS = ROOT.parent / 'docs'
 TZ = ZoneInfo('Europe/Zurich')
 PROVIDERS = {ferryhopper_quotes.PROVIDER: 'Corsica Ferries', linea_auto.PROVIDER: 'Corsica Linea'}
-DEPARTS = {'aller': date(2027, 7, 19), 'retour': date(2027, 8, 7)}
+DEPARTS = {'aller': fenetres.ALLER_CIBLE, 'retour': fenetres.RETOUR_MAX}
 ALERT_DROP_PCT = 3.0  # alerte si le meilleur A+R baisse d'au moins 3 % ou atteint un plus bas
 
 
@@ -61,6 +61,8 @@ def build():
         day = local_day(r['started_at'])
         if last_run[(day, r['provider'])] != r['refresh_id']:
             continue
+        if not fenetres.dans_fenetre(r['direction'], r['departure_date']):
+            continue
         key = r['offer_key']
         o = offers.setdefault(key, {
             'key': key, 'company': PROVIDERS[r['provider']], 'sens': r['direction'], 'port': r['port'],
@@ -101,6 +103,10 @@ def build():
                 row[f'{label}_nb'] = len(cands)
         if 'aller' in row and 'retour' in row:
             row['ar'] = round(row['aller'] + row['retour'], 2)
+        soirs = {sens: [pmap[k][d] for k, o in offers.items() if o['sens'] == sens and d in pmap[k] and o['heure'] >= fenetres.SOIR]
+                 for sens in ('aller', 'retour')}
+        if soirs['aller'] and soirs['retour']:
+            row['ar_soir'] = round(min(soirs['aller']) + min(soirs['retour']), 2)
         daily.append(row)
 
     ar = [(r['jour'], r['ar']) for r in daily if 'ar' in r]
@@ -135,8 +141,38 @@ def build():
         last_runs[PROVIDERS[r['provider']]] = {'debut': r['started_at'], 'statut': r['status'], 'offres': r['count']}
 
     return {'genere': datetime.now(TZ).isoformat(timespec='minutes'), 'departs': {k: v.isoformat() for k, v in DEPARTS.items()},
-            'sources': last_runs, 'jours': days, 'propositions': propositions(offers), 'quotidien': daily, 'analyse': analyse,
+            'sources': last_runs, 'jours': days, 'propositions': propositions(offers), 'soir': combos_soir(offers, daily), 'fenetres': {'aller': [fenetres.ALLER[0].isoformat(), fenetres.ALLER[-1].isoformat()], 'retour': [fenetres.RETOUR[0].isoformat(), fenetres.RETOUR[-1].isoformat()]}, 'quotidien': daily, 'analyse': analyse,
             'offres': sorted(offers.values(), key=lambda o: (o['sens'], o['depart'], o['heure'], o['company'], o['cabine']))}
+
+
+def combos_soir(offers, days):
+    """Grille jour aller × jour retour des meilleures combinaisons du soir (dernier relevé)."""
+    act = [o for o in offers.values() if o['actif'] and o['heure'] >= fenetres.SOIR]
+    pick = lambda o: {x: o[x] for x in ('key', 'company', 'port', 'depart', 'heure', 'cabine', 'dernier', 'variation_veille', 'min')}
+    best = {}
+    for sens in ('aller', 'retour'):
+        for o in act:
+            if o['sens'] == sens and (o['depart'] not in best.get(sens, {}) or o['dernier'] < best[sens][o['depart']]['dernier']):
+                best.setdefault(sens, {})[o['depart']] = o
+    grille, liste = [], []
+    for da in [d.isoformat() for d in fenetres.ALLER]:
+        ligne = {'aller': da, 'cellules': []}
+        for dr in [d.isoformat() for d in fenetres.RETOUR]:
+            a, r = best.get('aller', {}).get(da), best.get('retour', {}).get(dr)
+            if a and r:
+                c = {'retour': dr, 'total': round(a['dernier'] + r['dernier'], 2),
+                     'nuits': (date.fromisoformat(dr) - date.fromisoformat(da)).days}
+                ligne['cellules'].append(c)
+                liste.append({**c, 'aller_offre': pick(a), 'retour_offre': pick(r)})
+            else:
+                ligne['cellules'].append({'retour': dr, 'total': None})
+        grille.append(ligne)
+    liste.sort(key=lambda c: c['total'])
+    prev = [r for r in days if 'ar_soir' in r]
+    return {'aller_jours': [d.isoformat() for d in fenetres.ALLER], 'retour_jours': [d.isoformat() for d in fenetres.RETOUR],
+            'grille': grille, 'top': liste[:5],
+            'veille': prev[-2]['ar_soir'] if len(prev) > 1 else None,
+            'plus_bas': min(r['ar_soir'] for r in prev) if prev else None}
 
 
 def propositions(offers):
@@ -149,7 +185,7 @@ def propositions(offers):
     nuit = lambda o: o['heure'] >= '18:00'
     criteres = [
         ('Le moins cher', 'Meilleur total aller + retour, toutes dates de la fenêtre.', lambda a, r: True),
-        ('Au plus près des dates prévues', 'Départs à 1 jour maximum du 19 juillet et du 7 août.', lambda a, r: ecart(a) <= 1 and ecart(r) <= 1),
+        ('Au plus près des dates prévues', 'Aller à 1 jour maximum du 19 juillet, retour le 6 ou le 7 août.', lambda a, r: ecart(a) <= 1 and ecart(r) <= 1),
         ('Traversées du soir', 'Départs à partir de 18 h dans les deux sens : la cabine sert vraiment, journée sur place préservée.', lambda a, r: nuit(a) and nuit(r)),
     ]
     out, pris = [], set()

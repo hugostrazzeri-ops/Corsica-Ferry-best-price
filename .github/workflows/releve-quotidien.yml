@@ -1,0 +1,54 @@
+name: Relevé quotidien des prix
+
+on:
+  schedule:
+    - cron: '17 5 * * *'   # chaque jour vers 06:17 (heure suisse d'hiver)
+  workflow_dispatch:
+    inputs:
+      forcer:
+        description: 'Ignorer le garde-fou de 20 h entre deux relevés'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['.github/workflows/releve-quotidien.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: releve-prix
+  cancel-in-progress: false
+
+jobs:
+  releve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TZ: Europe/Zurich
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Dépendances
+        run: |
+          python -m pip install --quiet playwright matplotlib
+          python -m playwright install --with-deps chromium
+
+      - name: Relevé des prix
+        working-directory: corsica-app
+        run: python releve_quotidien.py ${{ inputs.forcer && '--forcer' || '' }}
+
+      - name: Enregistrer l'historique
+        if: always()
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
+          git add corsica-app/tarifs.sqlite3 historique
+          if git diff --cached --quiet; then echo 'Aucun changement'; exit 0; fi
+          git commit -m "Relevé du $(date +%d.%m.%Y)"
+          git pull --rebase --quiet origin main || true
+          git push

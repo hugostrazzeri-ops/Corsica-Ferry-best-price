@@ -1,1 +1,11 @@
-# Corsica-Ferry-best-price
+# Corsica Ferry best price
+
+Comparateur personnel de devis ferry Continent ↔ Bastia (été 2027) : Corsica Ferries (Savone, via Ferryhopper) et Corsica Linea (Marseille).
+
+**👉 Évolution quotidienne des prix : [historique/README.md](historique/README.md)**
+
+- `corsica-app/` : l'application (serveur local `python3 server.py`, voir son README) et la base `tarifs.sqlite3`.
+- `.github/workflows/releve-quotidien.yml` : relevé automatique chaque matin sur GitHub Actions, puis mise à jour de la base et de `historique/` (graphique, tableaux, CSV). Lancement manuel possible depuis l'onglet *Actions* → *Relevé quotidien des prix* → *Run workflow*.
+- `archives/` : anciennes versions .zip.
+
+Pour couper le suivi Corsica Linea seul (qui ouvre des dossiers provisoires sur le site à chaque relevé) : ajouter `CORSICA_LINEA_AUTO: '0'` dans le bloc `env` du workflow.

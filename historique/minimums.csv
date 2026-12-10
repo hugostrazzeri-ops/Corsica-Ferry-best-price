@@ -1,0 +1,5 @@
+jour_releve,compagnie,sens,prix_min_eur,date_depart,heure,nb_offres
+2026-12-01,Corsica Ferries,aller,282.0,2027-07-19,08:30,16
+2026-12-01,Corsica Ferries,retour,219.0,2027-08-05,15:30,18
+2026-12-01,Corsica Linea,aller,305.97,2027-07-19,18:00,5
+2026-12-01,Corsica Linea,retour,324.54,2027-08-05,18:00,5

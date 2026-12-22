@@ -11,7 +11,9 @@
 main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 12px}.sub{color:var(--mute);font-size:13px}
 .grid{display:grid;gap:12px}.k4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.k3{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.prop{border:1px solid var(--line);border-radius:10px;padding:12px}.prop .t{font-size:24px;font-weight:650;margin:4px 0}.prop .leg{font-size:13.5px;margin-top:8px}.prop .leg b{display:inline-block;width:52px;color:var(--mute);font-weight:600}.rank{display:inline-block;background:var(--ink);color:#fff;border-radius:99px;width:22px;height:22px;text-align:center;font-size:13px;line-height:22px;margin-right:6px}
-.hero{border:2px solid var(--ink)}.hero .big{font-size:38px;font-weight:700;line-height:1.1;margin:6px 0}.hero .legs{display:grid;gap:6px;margin:10px 0 14px;font-size:14.5px}.hero .legs b{color:var(--mute);display:inline-block;width:56px}
+.hero{border:2px solid var(--ink)}.verdict{border-radius:10px;padding:12px 14px;margin:10px 0 14px;background:#f1f5f9}.verdict.alerte{background:#fff1e8;border-left:5px solid var(--red)}.verdict.bon{background:#ecfdf3;border-left:5px solid var(--green)}.verdict.neutre{background:#eef4ff;border-left:5px solid var(--blue)}.verdict b{font-size:16px}
+.badge{display:inline-block;font-size:12px;font-weight:600;border-radius:99px;padding:1px 8px;margin-left:6px;vertical-align:1px}.b-hausse{background:#fde4d4;color:#9a3412}.b-stable{background:#e5e7eb;color:#374151}.b-baisse{background:#d1fae5;color:#065f46}
+.planb{border:1px dashed var(--line);border-radius:10px;padding:10px 12px;margin:12px 0;font-size:14px}.hero .big{font-size:38px;font-weight:700;line-height:1.1;margin:6px 0}.hero .legs{display:grid;gap:6px;margin:10px 0 14px;font-size:14.5px}.hero .legs b{color:var(--mute);display:inline-block;width:56px}
 table.mx{min-width:420px}table.mx th,table.mx td{text-align:center}table.mx td{font-variant-numeric:tabular-nums;border:2px solid #fff;border-radius:6px}table.mx td.best{outline:2px solid var(--ink);font-weight:700}table.mx th:first-child,table.mx td:first-child{text-align:left}
 ol.top{margin:8px 0 0;padding-left:20px;font-size:14px}ol.top li{margin:4px 0}
 .k2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
@@ -43,7 +45,7 @@ ul.facts{margin:0;padding-left:18px}ul.facts li{margin:4px 0}
 <div class="card"><h2>Les 3 meilleures combinaisons du jour</h2><div class="grid k3" id="props"></div>
 <div class="note">Calculées sur les offres du dernier relevé (cabine 4 lits, voiture, famille complète). Recalculées chaque matin.</div></div>
 
-<div class="card"><h2>Meilleur aller + retour</h2><canvas id="cAR"></canvas>
+<div class="card"><h2>Meilleur aller + retour, toutes heures</h2><canvas id="cAR"></canvas>
 <div class="note">Somme du meilleur aller et du meilleur retour du jour, toutes compagnies. Moyenne mobile sur 7 jours (14 relevés).</div></div>
 
 <div class="grid k2">
@@ -72,7 +74,7 @@ ul.facts{margin:0;padding-left:18px}ul.facts li{margin:4px 0}
 const eur=v=>v==null?'—':v.toLocaleString('fr-CH',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
 const sgn=v=>v==null?'—':(v>0?'+':'')+eur(v);
 const cls=v=>v==null||Math.abs(v)<.005?'':(v<0?'down':'up');
-const fd=d=>d.length>10?new Date(d.slice(0,10)+'T12:00').toLocaleDateString('fr-CH',{day:'2-digit',month:'2-digit'})+(d.endsWith('T18')?' soir':' matin'):new Date(d+'T12:00').toLocaleDateString('fr-CH',{day:'2-digit',month:'2-digit'});
+const fd=d=>d.includes(':')?new Date(d).toLocaleDateString('fr-CH',{day:'2-digit',month:'2-digit'})+' '+d.slice(11,16):d.length>10?new Date(d.slice(0,10)+'T12:00').toLocaleDateString('fr-CH',{day:'2-digit',month:'2-digit'})+(d.endsWith('T18')?' soir':' matin'):new Date(d+'T12:00').toLocaleDateString('fr-CH',{day:'2-digit',month:'2-digit'});
 const fdw=d=>new Date(d+'T12:00').toLocaleDateString('fr-CH',{weekday:'short',day:'2-digit',month:'2-digit'});
 const C={blue:'#2a6fdb',orange:'#e0752d',green:'#1b8a5a',grey:'#9ca3af'};
 Chart.defaults.font.family='-apple-system,Segoe UI,Roboto,sans-serif';Chart.defaults.color='#6b7280';
@@ -110,8 +112,8 @@ function render(){
   options:{interaction:{mode:'index',intersect:false},scales:{y:yEur},plugins:{legend:{labels:{boxWidth:14}},tooltip:{callbacks:{label:c=>c.dataset.label+' : '+eur(c.raw)}}}}});
 
  const act=D.offres.filter(o=>o.actif),h=act.reduce((s,o)=>s+(o.variation_veille>0?1:0),0),b=act.reduce((s,o)=>s+(o.variation_veille<0?1:0),0);
- const facts=[`${a.nb_releves} relevé(s), du ${fd(a.premier)} au ${fd(a.dernier)} (2 par jour, vers 6 h et 18 h).`,
-  `Plus bas A+R : <b>${eur(a.ar_min)}</b> (${fd(a.ar_min_jour)}) · plus haut : ${eur(a.ar_max)} · moyenne : ${eur(a.ar_moyenne)}.`,
+ const facts=[`${a.nb_releves} relevé(s), du ${fd(a.premier)} au ${fd(a.dernier)} (2 par jour ; GitHub décale souvent l’heure de plusieurs heures).`,
+  `Toutes heures — plus bas A+R : <b>${eur(a.ar_min)}</b> (${fd(a.ar_min_jour)}) · plus haut : ${eur(a.ar_max)} · moyenne : ${eur(a.ar_moyenne)}.`,
   `Dernier relevé : <span class="down">${b} offre(s) en baisse</span>, <span class="up">${h} en hausse</span>, ${act.length-b-h} stable(s) ou nouvelles.`];
  if(a.creneaux)facts.push(`Variations au relevé du matin : ${a.creneaux.matin.baisses} baisses / ${a.creneaux.matin.hausses} hausses · du soir : ${a.creneaux.soir.baisses} / ${a.creneaux.soir.hausses}.`);
  if(a.ar_pente_7j!=null)facts.push(`Tendance sur 7 jours : <b class="${cls(a.ar_pente_7j)}">${sgn(a.ar_pente_7j)}/jour</b>.`);
@@ -129,21 +131,32 @@ function render(){
 }
 
 function renderSoir(){
- const S=D.soir,el=document.getElementById('soir');
- if(!S||!S.top.length){el.innerHTML='<h2>Meilleure combinaison du soir</h2><div class="sub">Pas encore de données pour ces dates.</div>';return}
- const b=S.top[0],dv=S.veille==null?null:b.total-S.veille,lo=S.plus_bas;
- const L=(l,o)=>`<div><b>${l}</b>${fdw(o.depart)} à ${o.heure} · ${o.company} (${o.port}) · ${o.cabine} · <strong>${eur(o.dernier)}</strong></div>`;
+ const S=D.soir,R=D.recommandation,el=document.getElementById('soir');
+ if(!S||!R){el.innerHTML='<h2>Meilleure combinaison du soir</h2><div class="sub">Pas encore de données pour ces dates.</div>';return}
+ if(R)document.getElementById('signal').style.display='none';
+ const V={hausse:'↗ en hausse',stable:'= stable',baisse:'↘ en baisse'};
+ const L=(l,o)=>`<div><b>${l}</b>${fdw(o.depart)} à ${o.heure} · ${o.company} (${o.port}) · ${o.cabine} · <strong>${eur(o.dernier)}</strong><span class="badge b-${o.verdict}">${V[o.verdict]}</span>
+   <div class="sub" style="margin-left:56px">plus bas ${eur(o.min)}${o.pente_7j==null?'':' · tendance 7 j '+sgn(o.pente_7j)+'/jour'}</div></div>`;
+ const dv=S.veille==null?null:R.total-S.veille;
  const all=S.grille.flatMap(r=>r.cellules.map(c=>c.total)).filter(v=>v!=null),mn=Math.min(...all),mx=Math.max(...all);
  const col=v=>{if(v==null)return'';const t=mx>mn?(v-mn)/(mx-mn):0;return `background:hsl(${145-130*t} 55% ${88-6*(1-t)}%)`};
- const grid=`<div class="scroll"><table class="mx"><thead><tr><th>Aller \\ Retour</th>${S.retour_jours.map(d=>`<th>${fdw(d)}</th>`).join('')}</tr></thead><tbody>${
+ const grid=`<div class="scroll"><table class="mx"><thead><tr><th>Aller ↓ · Retour →</th>${S.retour_jours.map(d=>`<th>${fdw(d)}</th>`).join('')}</tr></thead><tbody>${
   S.grille.map(r=>`<tr><td><b>${fdw(r.aller)}</b></td>${r.cellules.map(c=>`<td class="${c.total===mn?'best':''}" style="${col(c.total)}" title="${c.total==null?'':c.nuits+' nuits'}">${c.total==null?'—':Math.round(c.total)+' €'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
- el.innerHTML=`<h2>Meilleure combinaison du soir</h2>
-  <div class="big">${eur(b.total)}</div>
-  <div class="sub"><span class="${cls(dv)}">${dv==null?'':sgn(dv)+' vs relevé préc. · '}</span>plus bas observé ${eur(lo)} · ${b.nuits} nuits sur place</div>
-  <div class="legs">${L('Aller',b.aller_offre)}${L('Retour',b.retour_offre)}</div>
-  <h2 style="font-size:14px">Toutes les dates possibles (départs à partir de 18 h)</h2>${grid}
-  <div class="note">Total famille, voiture et cabine 4 lits, meilleur prix du soir pour chaque couple de dates. Aller 16–22 juillet, retour 3–7 août au plus tard. « — » : pas de traversée du soir relevée ce jour-là (les nouvelles dates sont collectées à partir du prochain relevé).</div>
+ const B=R.plan_b;
+ el.innerHTML=`<h2>Ma proposition : meilleure combinaison du soir</h2>
+  <div class="big">${eur(R.total)}</div>
+  <div class="sub"><span class="${cls(dv)}">${dv==null?'':sgn(dv)+' vs relevé préc. · '}</span>plus bas du soir observé ${eur(R.soir_min)} (${fd(R.soir_min_jour)}) · ${R.nuits} nuits sur place</div>
+  <div class="verdict ${R.niveau}"><b>${R.titre}</b><div>${R.texte}</div></div>
+  <div class="legs">${L('Aller',R.aller)}${L('Retour',R.retour)}</div>
+  ${B?`<div class="planb"><b>Solution stable : ${eur(B.total)}</b> <span class="sub">(${sgn(B.total-R.total)}, ${B.nuits} nuits)</span><br>
+   Aller ${fdw(B.aller.depart)} ${B.aller.heure} · ${B.aller.company} · ${eur(B.aller.dernier)}<span class="badge b-${B.aller.verdict}">${V[B.aller.verdict]}</span><br>
+   Retour ${fdw(B.retour.depart)} ${B.retour.heure} · ${B.retour.company} · ${eur(B.retour.dernier)}<span class="badge b-${B.retour.verdict}">${V[B.retour.verdict]}</span></div>`:''}
+  <h2 style="font-size:14px">Prix de cette combinaison depuis le début du suivi</h2><canvas id="cReco" style="max-height:200px"></canvas>
+  <h2 style="font-size:14px;margin-top:14px">Toutes les dates possibles (départs à partir de 18 h)</h2>${grid}
+  <div class="note">Total famille, voiture et cabine 4 lits, meilleur prix du soir pour chaque couple de dates. Aller 16–22 juillet, retour 3–7 août au plus tard. Verdict d'un trajet : « en hausse » si sa tendance sur 7 jours dépasse +0,75 €/jour, « en baisse » sous −0,75 €/jour, sinon « stable ».</div>
   <h2 style="font-size:14px;margin-top:14px">Top 5</h2><ol class="top">${S.top.map(t=>`<li><b>${eur(t.total)}</b> · aller ${fdw(t.aller_offre.depart)} ${t.aller_offre.heure} (${t.aller_offre.company.replace('Corsica ','')}) · retour ${fdw(t.retour_offre.depart)} ${t.retour_offre.heure} (${t.retour_offre.company.replace('Corsica ','')}) · ${t.nuits} nuits</li>`).join('')}</ol>`;
+ new Chart(cReco,{type:'line',data:{labels:R.historique.map(p=>fd(p[0])),datasets:[{label:'Combinaison proposée',data:R.historique.map(p=>p[1]),borderColor:'#1d2433',backgroundColor:'#1d2433',pointRadius:2,tension:.2,stepped:false}]},
+  options:{plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>eur(c.raw)}}},scales:{y:yEur,x:{ticks:{maxTicksLimit:6}}}}});
 }
 
 function table(){

@@ -22,24 +22,47 @@ DEPARTS = {'aller': fenetres.ALLER_CIBLE, 'retour': fenetres.RETOUR_MAX}
 ALERT_DROP_PCT = 3.0  # alerte si le meilleur A+R baisse d'au moins 3 % ou atteint un plus bas
 
 
-def local_day(ts):
-    """Créneau de relevé : 'AAAA-MM-JJT06' (matin) ou 'AAAA-MM-JJT18' (soir), heure suisse."""
+def to_local(ts):
     d = datetime.fromisoformat(ts)
     if d.tzinfo is None:
         d = d.replace(tzinfo=ZoneInfo('UTC'))
-    d = d.astimezone(TZ)
-    return d.date().isoformat() + ('T06' if d.hour < 14 else 'T18')
+    return d.astimezone(TZ)
+
+
+def slots_for(rows):
+    """Associe chaque cycle (refresh_id) à l'heure réelle du relevé 'AAAA-MM-JJTHH:MM'.
+    Les cycles des deux compagnies lancés à moins de 30 min d'écart forment un même relevé."""
+    starts = sorted({(to_local(r['started_at']), r['refresh_id']) for r in rows})
+    out, label, prev = {}, None, None
+    for t, rid in starts:
+        if prev is None or (t - prev).total_seconds() > 1800:
+            label = t.strftime('%Y-%m-%dT%H:%M')
+        out[rid] = label
+        prev = t
+    return out
 
 
 def jour(slot):
     return date.fromisoformat(slot[:10])
 
 
+def x_jours(slot):
+    d = datetime.fromisoformat(slot)
+    return d.toordinal() + d.hour / 24 + d.minute / 1440
+
+
+def derniers_7j(points):
+    if not points:
+        return []
+    fin = x_jours(points[-1][0])
+    return [p for p in points if fin - x_jours(p[0]) <= 7.01]
+
+
 def slope_per_day(points):
     """Pente (€/jour) par moindres carrés sur [(jour_iso, prix)]."""
     if len(points) < 3:
         return None
-    xs = [jour(d).toordinal() + (0.5 if d.endswith('T18') else 0) for d, _ in points]
+    xs = [x_jours(d) for d, _ in points]
     ys = [p for _, p in points]
     mx, my = statistics.fmean(xs), statistics.fmean(ys)
     den = sum((x - mx) ** 2 for x in xs)
@@ -57,14 +80,15 @@ def build():
         runs = [dict(r) for r in c.execute(
             f"SELECT provider, started_at, status, count FROM refresh_runs WHERE provider IN ({ph}) ORDER BY id", tuple(PROVIDERS))]
 
+    slot_of = slots_for(rows)
     last_run = {}
     for r in rows:
-        k = (local_day(r['started_at']), r['provider'])
+        k = (slot_of[r['refresh_id']], r['provider'])
         last_run[k] = max(last_run.get(k, 0), r['refresh_id'])
 
     offers = {}
     for r in rows:
-        day = local_day(r['started_at'])
+        day = slot_of[r['refresh_id']]
         if last_run[(day, r['provider'])] != r['refresh_id']:
             continue
         if not fenetres.dans_fenetre(r['direction'], r['departure_date']):
@@ -88,6 +112,7 @@ def build():
         o['moyenne'] = round(statistics.fmean(prices), 2)
         o['variation_veille'] = round(prices[-1] - prices[-2], 2) if len(prices) > 1 else None
         o['pente_jour'] = slope_per_day(pts)
+        o['pente_7j'] = slope_per_day(derniers_7j(pts))
         o['nb_hausses'] = sum(1 for a, b in zip(prices, prices[1:]) if b > a + 0.005)
         o['nb_baisses'] = sum(1 for a, b in zip(prices, prices[1:]) if b < a - 0.005)
 
@@ -125,20 +150,19 @@ def build():
             'ar_min_jour': ar[vals.index(min(vals))][0],
             'ar_moyenne': round(statistics.fmean(vals), 2),
             'ar_veille': round(cur - vals[-2], 2) if len(vals) > 1 else None,
-            'ar_7j': round(cur - vals[-15], 2) if len(vals) > 14 else None,
-            'ar_pente_7j': slope_per_day(ar[-14:]),
+            'ar_7j': (lambda w: round(cur - w[0][1], 2) if len(w) > 1 and x_jours(ar[-1][0]) - x_jours(w[0][0]) > 5 else None)(derniers_7j(ar)),
+            'ar_pente_7j': slope_per_day(derniers_7j(ar)),
             'ar_pente_tout': slope_per_day(ar),
             'position': round((cur - min(vals)) / (max(vals) - min(vals)) * 100) if max(vals) > min(vals) else None,
         })
         analyse['jours_avant_depart'] = (DEPARTS['aller'] - jour(last_day)).days
-        analyse['signal'] = signal(analyse)
 
     # Jour de la semaine des variations (sur toutes les offres)
     dow = {i: {'hausses': 0, 'baisses': 0} for i in range(7)}
     creneau = {c: {'hausses': 0, 'baisses': 0} for c in ('matin', 'soir')}
     for o in offers.values():
         for (d0, p0), (d1, p1) in zip(o['points'], o['points'][1:]):
-            wd = jour(d1).weekday(); cr = 'soir' if d1.endswith('T18') else 'matin'
+            wd = jour(d1).weekday(); cr = 'soir' if datetime.fromisoformat(d1).hour >= 14 else 'matin'
             if p1 > p0 + 0.005: dow[wd]['hausses'] += 1; creneau[cr]['hausses'] += 1
             elif p1 < p0 - 0.005: dow[wd]['baisses'] += 1; creneau[cr]['baisses'] += 1
     analyse['jours_semaine'] = [dow[i] for i in range(7)]
@@ -148,7 +172,9 @@ def build():
     for r in runs:
         last_runs[PROVIDERS[r['provider']]] = {'debut': r['started_at'], 'statut': r['status'], 'offres': r['count']}
 
-    return {'genere': datetime.now(TZ).isoformat(timespec='minutes'), 'departs': {k: v.isoformat() for k, v in DEPARTS.items()},
+    reco = recommandation(offers, daily, len(days))
+    analyse['signal'] = {k: reco[k] for k in ('niveau', 'titre', 'texte')} if reco else signal(analyse) if ar else None
+    return {'recommandation': reco, 'genere': datetime.now(TZ).isoformat(timespec='minutes'), 'departs': {k: v.isoformat() for k, v in DEPARTS.items()},
             'sources': last_runs, 'jours': days, 'propositions': propositions(offers), 'soir': combos_soir(offers, daily), 'fenetres': {'aller': [fenetres.ALLER[0].isoformat(), fenetres.ALLER[-1].isoformat()], 'retour': [fenetres.RETOUR[0].isoformat(), fenetres.RETOUR[-1].isoformat()]}, 'quotidien': daily, 'analyse': analyse,
             'offres': sorted(offers.values(), key=lambda o: (o['sens'], o['depart'], o['heure'], o['company'], o['cabine']))}
 
@@ -213,6 +239,69 @@ def propositions(offers):
     return out
 
 
+def verdict_trajet(o):
+    p7 = o.get('pente_7j')
+    hausse_min = o['dernier'] - o['min']
+    if p7 is not None and p7 > 0.75:
+        return 'hausse'
+    if p7 is not None and p7 < -0.75:
+        return 'baisse'
+    if p7 is None and o['variation_veille'] and o['variation_veille'] > 0 and hausse_min > 0.05 * o['min']:
+        return 'hausse'
+    return 'stable'
+
+
+def recommandation(offers, daily, nb_releves):
+    act = [o for o in offers.values() if o['actif'] and o['heure'] >= fenetres.SOIR]
+    if not act:
+        return None
+    for o in act:
+        o['verdict'] = verdict_trajet(o)
+    pick = lambda o: {x: o.get(x) for x in ('key', 'company', 'port', 'depart', 'heure', 'cabine', 'dernier', 'min', 'max', 'pente_7j', 'verdict', 'variation_veille')}
+    al = [o for o in act if o['sens'] == 'aller']
+    re_ = [o for o in act if o['sens'] == 'retour']
+    combos = sorted(((a['dernier'] + r['dernier'], a, r) for a in al for r in re_), key=lambda t: t[0])
+    if not combos:
+        return None
+    total, a, r = combos[0]
+    stable = next((c for c in combos if c[1]['verdict'] != 'hausse' and c[2]['verdict'] != 'hausse'), None)
+
+    # Historique de la combinaison recommandée (relevés où les deux trajets ont été vus)
+    pa, pr = dict(a['points']), dict(r['points'])
+    hist = [[d, round(pa[d] + pr[d], 2)] for d in sorted(set(pa) & set(pr))]
+    serie = [(row['jour'], row['ar_soir']) for row in daily if 'ar_soir' in row]
+    soir_min = min(v for _, v in serie) if serie else None
+    soir_jour_min = next(d for d, v in serie if v == soir_min) if serie else None
+
+    montants = [o for o in (a, r) if o['verdict'] == 'hausse']
+    if nb_releves < 10:
+        niveau, titre = 'attente', 'Collecte en cours'
+        texte = f"{nb_releves} relevé(s) seulement : verdict indicatif."
+    elif montants:
+        o = montants[0]
+        niveau, titre = 'alerte', f"{o['sens'].capitalize()} du {datetime.fromisoformat(o['depart']):%d.%m} en hausse"
+        texte = (f"Ce trajet monte d'environ {o['pente_7j']:+.1f} €/jour sur 7 jours ({o['min']:.0f} € au plus bas, {o['dernier']:.0f} € aujourd'hui). "
+                 "Attendre risque de coûter plus cher : réserver ce trajet rapidement")
+        if stable and (stable[1]['key'], stable[2]['key']) != (a['key'], r['key']):
+            texte += f", ou basculer sur la solution stable à {stable[0]:.0f} € (+{stable[0] - total:.0f} €)."
+        else:
+            texte += '.'
+    elif all(o['verdict'] == 'baisse' for o in (a, r)):
+        niveau, titre = 'neutre', 'Prix en baisse'
+        texte = 'Les deux trajets baissent : on peut patienter et attendre une alerte.'
+    else:
+        niveau, titre = 'bon', 'Prix stables'
+        texte = (f"Aucun des deux trajets ne monte. Combinaison à {total - (hist and min(v for _, v in hist) or total):.0f} € de son plus bas observé : "
+                 "réserver quand les horaires sont décidés, sans urgence.")
+    return {'niveau': niveau, 'titre': titre, 'texte': texte, 'total': round(total, 2),
+            'aller': pick(a), 'retour': pick(r), 'historique': hist,
+            'nuits': (date.fromisoformat(r['depart']) - date.fromisoformat(a['depart'])).days,
+            'plan_b': None if not stable or (stable[1]['key'], stable[2]['key']) == (a['key'], r['key']) else
+                      {'total': round(stable[0], 2), 'aller': pick(stable[1]), 'retour': pick(stable[2]),
+                       'nuits': (date.fromisoformat(stable[2]['depart']) - date.fromisoformat(stable[1]['depart'])).days},
+            'soir_min': soir_min, 'soir_min_jour': soir_jour_min}
+
+
 def signal(a):
     n = a['nb_releves']
     if n < 14:
@@ -235,21 +324,21 @@ def signal(a):
 
 def alert(data):
     """Texte d'alerte si le meilleur A+R vient de baisser nettement ou d'atteindre un plus bas."""
-    q = [r for r in data['quotidien'] if 'ar' in r]
+    q = [r for r in data['quotidien'] if 'ar_soir' in r]
     if len(q) < 2:
         return None
-    cur, prev = q[-1]['ar'], q[-2]['ar']
-    prev_min = min(r['ar'] for r in q[:-1])
+    cur, prev = q[-1]['ar_soir'], q[-2]['ar_soir']
+    prev_min = min(r['ar_soir'] for r in q[:-1])
     drop_pct = (prev - cur) / prev * 100
     if cur < prev_min - 0.005 or drop_pct >= ALERT_DROP_PCT:
-        offres = {o['key']: o for o in data['offres']}
-        lines = [f"Meilleur aller + retour : **{cur:.2f} €** (veille {prev:.2f} €, plus bas précédent {prev_min:.2f} €).", '']
+        reco = data.get('recommandation') or {}
+        lines = [f"Meilleure combinaison du soir (départs dès 18 h) : **{cur:.2f} €** (relevé précédent {prev:.2f} €, plus bas précédent {prev_min:.2f} €).", '']
         for sens in ('aller', 'retour'):
-            o = offres.get(q[-1].get(f'{sens}_offre'))
+            o = reco.get(sens)
             if o:
                 lines.append(f"- {sens.capitalize()} : {o['dernier']:.2f} € — {o['company']}, {o['port']}, {o['depart']} à {o['heure']} ({o['cabine']})")
         lines += ['', 'Devis indicatifs, à confirmer sur le site du vendeur avant achat.']
-        title = ('Nouveau plus bas' if cur < prev_min - 0.005 else f'Baisse de {drop_pct:.0f} %') + f' : {cur:.0f} € aller + retour'
+        title = ('Nouveau plus bas' if cur < prev_min - 0.005 else f'Baisse de {drop_pct:.0f} %') + f' : {cur:.0f} € aller + retour du soir'
         return title, '\n'.join(lines)
     return None
 

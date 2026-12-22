@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT))
 import daily_update, ferryhopper_quotes, linea_auto, export_historique, export_dashboard
 
 DB = ROOT / 'tarifs.sqlite3'
-MIN_HOURS = 9  # deux relevés par jour (matin et soir)
+MIN_HOURS = 4  # deux relevés par jour ; GitHub retarde souvent les lancements de plusieurs heures
 
 
 def last_attempt(provider):

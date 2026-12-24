@@ -6,16 +6,16 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 
 | Source | Dernière tentative | Statut | Offres |
 |---|---|---|---|
-| Corsica Ferries | 23.12.2026 21:43 | succès | 38 |
-| Corsica Linea | 23.12.2026 21:44 | succès | 12 |
+| Corsica Ferries | 24.12.2026 11:26 | succès | 38 |
+| Corsica Linea | 24.12.2026 11:27 | succès | 12 |
 
-## Meilleurs prix au 23.12.2026
+## Meilleurs prix au 24.12.2026
 
 | | Prix | Traversée | Variation vs relevé précédent |
 |---|---|---|---|
-| Aller (16–22 juil.) | **222,00 €** | Corsica Ferries, Savone, 16.07 à 08:00 (HO4) | ▼ 17,00 € |
+| Aller (16–22 juil.) | **222,00 €** | Corsica Ferries, Savone, 16.07 à 08:00 (HO4) | = |
 | Retour (3–7 août) | **225,00 €** | Corsica Ferries, Savone, 04.08 à 09:00 (HO4) | = |
-| **Aller + retour** | **447,00 €** | combinaison des deux meilleurs | ▼ 17,00 € |
+| **Aller + retour** | **447,00 €** | combinaison des deux meilleurs | = |
 
 ![Évolution des prix](evolution.png)
 
@@ -23,6 +23,7 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 
 | Relevé | Ferries aller | Ferries retour | Linea aller | Linea retour | Meilleur A+R |
 |---|---|---|---|---|---|
+| 24.12.2026 | 222,00 € | 225,00 € | 350,47 € | 325,04 € | 447,00 € |
 | 23.12.2026 | 222,00 € | 225,00 € | 350,47 € | 325,04 € | 447,00 € |
 | 22.12.2026 | 239,00 € | 225,00 € | 350,47 € | 325,04 € | 464,00 € |
 | 21.12.2026 | 223,00 € | 225,00 € | 350,47 € | 325,04 € | 448,00 € |
@@ -39,7 +40,7 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 | 10.12.2026 | 259,00 € | 228,00 € | 305,97 € | 324,54 € | 487,00 € |
 | 01.12.2026 | 282,00 € | 219,00 € | 305,97 € | 324,54 € | 501,00 € |
 
-## Toutes les offres du dernier relevé (23.12.2026)
+## Toutes les offres du dernier relevé (24.12.2026)
 
 | Sens | Compagnie | Départ | Cabine | Prix |
 |---|---|---|---|---|
@@ -53,7 +54,6 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 | aller | Corsica Linea | mer 21.07 18:00 | A4I | 350,47 € |
 | aller | Corsica Linea | lun 19.07 18:00 | A4I | 356,47 € |
 | aller | Corsica Ferries | lun 19.07 21:00 | HO4 | 363,00 € |
-| aller | Corsica Linea | sam 17.07 18:00 | A4I | 365,47 € |
 | aller | Corsica Linea | dim 18.07 18:00 | A4I | 365,47 € |
 | aller | Corsica Linea | mar 20.07 18:00 | A4I | 365,47 € |
 | aller | Corsica Linea | jeu 22.07 18:00 | A4I | 365,47 € |
@@ -61,11 +61,12 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 | aller | Corsica Ferries | sam 17.07 07:45 | HO4 | 378,00 € |
 | aller | Corsica Ferries | sam 17.07 07:45 | CC4 | 393,00 € |
 | aller | Corsica Ferries | lun 19.07 21:00 | CC4 | 398,00 € |
-| aller | Corsica Linea | ven 16.07 18:00 | A4I | 408,47 € |
+| aller | Corsica Linea | sam 17.07 18:00 | A4I | 408,47 € |
 | aller | Corsica Ferries | jeu 22.07 21:00 | HO4 | 425,00 € |
 | aller | Corsica Ferries | dim 18.07 22:30 | HO4 | 437,00 € |
 | aller | Corsica Ferries | mar 20.07 21:00 | HO4 | 449,00 € |
 | aller | Corsica Ferries | jeu 22.07 21:00 | CC4 | 468,00 € |
+| aller | Corsica Linea | ven 16.07 18:00 | A4I | 477,47 € |
 | aller | Corsica Ferries | dim 18.07 22:30 | CC4 | 481,00 € |
 | aller | Corsica Ferries | mar 20.07 21:00 | CC4 | 488,00 € |
 | aller | Corsica Ferries | sam 17.07 22:45 | HO4 | 520,00 € |

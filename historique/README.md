@@ -6,8 +6,8 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 
 | Source | Dernière tentative | Statut | Offres |
 |---|---|---|---|
-| Corsica Ferries | 25.12.2026 11:37 | succès | 38 |
-| Corsica Linea | 25.12.2026 11:38 | succès | 12 |
+| Corsica Ferries | 25.12.2026 21:35 | succès | 38 |
+| Corsica Linea | 25.12.2026 21:36 | succès | 12 |
 
 ## Meilleurs prix au 25.12.2026
 

@@ -6,10 +6,10 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 
 | Source | Dernière tentative | Statut | Offres |
 |---|---|---|---|
-| Corsica Ferries | 28.12.2026 12:34 | succès | 38 |
-| Corsica Linea | 28.12.2026 12:35 | succès | 12 |
+| Corsica Ferries | 29.12.2026 01:15 | succès | 38 |
+| Corsica Linea | 29.12.2026 01:16 | succès | 12 |
 
-## Meilleurs prix au 28.12.2026
+## Meilleurs prix au 29.12.2026
 
 | | Prix | Traversée | Variation vs relevé précédent |
 |---|---|---|---|
@@ -23,6 +23,7 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 
 | Relevé | Ferries aller | Ferries retour | Linea aller | Linea retour | Meilleur A+R |
 |---|---|---|---|---|---|
+| 29.12.2026 | 193,00 € | 225,00 € | 350,47 € | 325,04 € | 418,00 € |
 | 28.12.2026 | 193,00 € | 225,00 € | 350,47 € | 325,04 € | 418,00 € |
 | 27.12.2026 | 193,00 € | 225,00 € | 350,47 € | 325,04 € | 418,00 € |
 | 26.12.2026 | 193,00 € | 225,00 € | 350,47 € | 325,04 € | 418,00 € |
@@ -44,7 +45,7 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 | 10.12.2026 | 259,00 € | 228,00 € | 305,97 € | 324,54 € | 487,00 € |
 | 01.12.2026 | 282,00 € | 219,00 € | 305,97 € | 324,54 € | 501,00 € |
 
-## Toutes les offres du dernier relevé (28.12.2026)
+## Toutes les offres du dernier relevé (29.12.2026)
 
 | Sens | Compagnie | Départ | Cabine | Prix |
 |---|---|---|---|---|
@@ -89,7 +90,7 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 | retour | Corsica Ferries | mar 03.08 21:00 | HO4 | 328,00 € |
 | retour | Corsica Ferries | mar 03.08 21:00 | CC4 | 354,00 € |
 | retour | Corsica Linea | mar 03.08 18:00 | A4I | 362,04 € |
-| retour | Corsica Linea | mer 04.08 18:00 | A4I | 362,04 € |
+| retour | Corsica Linea | mer 04.08 18:00 | A4I | 391,04 € |
 | retour | Corsica Ferries | mer 04.08 21:00 | HO4 | 412,00 € |
 | retour | Corsica Linea | ven 06.08 18:00 | A4I | 414,04 € |
 | retour | Corsica Ferries | mer 04.08 21:00 | CC4 | 449,00 € |

@@ -6,10 +6,10 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 
 | Source | Dernière tentative | Statut | Offres |
 |---|---|---|---|
-| Corsica Ferries | 29.12.2026 22:51 | succès | 38 |
-| Corsica Linea | 29.12.2026 22:53 | succès | 12 |
+| Corsica Ferries | 30.12.2026 11:47 | succès | 38 |
+| Corsica Linea | 30.12.2026 11:48 | succès | 12 |
 
-## Meilleurs prix au 29.12.2026
+## Meilleurs prix au 30.12.2026
 
 | | Prix | Traversée | Variation vs relevé précédent |
 |---|---|---|---|
@@ -23,6 +23,7 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 
 | Relevé | Ferries aller | Ferries retour | Linea aller | Linea retour | Meilleur A+R |
 |---|---|---|---|---|---|
+| 30.12.2026 | 193,00 € | 225,00 € | 350,47 € | 325,04 € | 418,00 € |
 | 29.12.2026 | 193,00 € | 225,00 € | 350,47 € | 325,04 € | 418,00 € |
 | 28.12.2026 | 193,00 € | 225,00 € | 350,47 € | 325,04 € | 418,00 € |
 | 27.12.2026 | 193,00 € | 225,00 € | 350,47 € | 325,04 € | 418,00 € |
@@ -45,7 +46,7 @@ Généré automatiquement chaque matin par GitHub Actions. Devis indicatifs comp
 | 10.12.2026 | 259,00 € | 228,00 € | 305,97 € | 324,54 € | 487,00 € |
 | 01.12.2026 | 282,00 € | 219,00 € | 305,97 € | 324,54 € | 501,00 € |
 
-## Toutes les offres du dernier relevé (29.12.2026)
+## Toutes les offres du dernier relevé (30.12.2026)
 
 | Sens | Compagnie | Départ | Cabine | Prix |
 |---|---|---|---|---|

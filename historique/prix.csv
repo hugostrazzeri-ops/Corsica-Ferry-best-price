@@ -1093,3 +1093,15 @@ jour_releve,compagnie,sens,port,date_depart,heure,cabine,prix_eur,offre
 2026-12-31,Corsica Ferries,retour,Savone,2027-08-06,21:00,CC4,599.0,retour:20270806:21:00:00000:CC4
 2026-12-31,Corsica Ferries,retour,Savone,2027-08-07,23:00,HO4,668.0,retour:20270807:23:00:00000:HO4
 2026-12-31,Corsica Ferries,retour,Savone,2027-08-07,23:00,CC4,724.0,retour:20270807:23:00:00000:CC4
+2026-12-31,Corsica Linea,aller,Marseille,2027-07-16,18:00,A4I,477.47,aller:20270716:18:00:BABU:A4I
+2026-12-31,Corsica Linea,aller,Marseille,2027-07-17,18:00,A4I,408.47,aller:20270717:18:00:GOTA:A4I
+2026-12-31,Corsica Linea,aller,Marseille,2027-07-18,18:00,A4I,365.47,aller:20270718:18:00:CAPU:A4I
+2026-12-31,Corsica Linea,aller,Marseille,2027-07-19,18:00,A4I,385.47,aller:20270719:18:00:GOTA:A4I
+2026-12-31,Corsica Linea,aller,Marseille,2027-07-20,18:00,A4I,365.47,aller:20270720:18:00:BABU:A4I
+2026-12-31,Corsica Linea,aller,Marseille,2027-07-21,18:00,A4I,350.47,aller:20270721:18:00:GOTA:A4I
+2026-12-31,Corsica Linea,aller,Marseille,2027-07-22,18:00,A4I,365.47,aller:20270722:18:00:BABU:A4I
+2026-12-31,Corsica Linea,retour,Marseille,2027-08-03,18:00,A4I,362.04,retour:20270803:18:00:GOTA:A4I
+2026-12-31,Corsica Linea,retour,Marseille,2027-08-04,18:00,A4I,391.04,retour:20270804:18:00:BABU:A4I
+2026-12-31,Corsica Linea,retour,Marseille,2027-08-05,18:00,A4I,325.04,retour:20270805:18:00:GOTA:A4I
+2026-12-31,Corsica Linea,retour,Marseille,2027-08-06,18:00,A4I,414.04,retour:20270806:18:00:BABU:A4I
+2026-12-31,Corsica Linea,retour,Marseille,2027-08-07,18:00,A4I,559.04,retour:20270807:18:00:GOTA:A4I
